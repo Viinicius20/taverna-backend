@@ -2833,6 +2833,69 @@ def gerar_handout(req: HandoutRequest):   # def: as chamadas ao Supabase e ao Ge
         traceback.print_exc()
         raise HTTPException(500, f"Erro ao gerar handout: {str(e)}")
 
+class PistaHandoutReq(BaseModel):
+    tipo: Optional[str] = None
+    entidade_id: Optional[uuid.UUID] = None
+
+
+def confirmar_handout_da_campanha(handout_id: str, campanha: str):
+    consulta = (
+        supabase.table("gallery").select("id,name")
+        .eq("id", handout_id).eq("campaign_id", campanha)
+        .eq("type", "handout").limit(1)
+    )
+    linhas = ler_supabase(consulta).data or []
+    if not linhas:
+        raise HTTPException(404, "Documento não encontrado nesta campanha.")
+    return linhas[0]
+
+
+@app.get("/gallery/{handout_id}/pista", dependencies=MESTRE)
+def buscar_pista_handout(handout_id: uuid.UUID):
+    campanha = campanha_atual()
+    confirmar_handout_da_campanha(str(handout_id), campanha)
+    consulta = (
+        supabase.table("handout_pistas").select("tipo,entidade_id")
+        .eq("campaign_id", campanha).eq("handout_id", str(handout_id)).limit(1)
+    )
+    linhas = ler_supabase(consulta).data or []
+    return {"data": linhas[0] if linhas else None}
+
+
+@app.put("/gallery/{handout_id}/pista", dependencies=MESTRE)
+def salvar_pista_handout(handout_id: uuid.UUID, body: PistaHandoutReq):
+    campanha = campanha_atual()
+    hid = str(handout_id)
+    confirmar_handout_da_campanha(hid, campanha)
+
+    if body.tipo is None and body.entidade_id is None:
+        supabase.table("handout_pistas").delete() \
+            .eq("campaign_id", campanha).eq("handout_id", hid).execute()
+        return {"success": True}
+
+    if body.tipo not in {"npc", "local"} or body.entidade_id is None:
+        raise HTTPException(400, "Escolha um NPC ou local.")
+
+    entidade_id = str(body.entidade_id)
+    if (body.tipo, entidade_id) not in enciclopedia._ja_reveladas(campanha):
+        raise HTTPException(400, "Escolha um NPC ou local já revelado ao grupo.")
+
+    tabela = "npcs" if body.tipo == "npc" else "locations"
+    consulta = (
+        supabase.table(tabela).select("id")
+        .eq("campaign_id", campanha).eq("id", entidade_id).limit(1)
+    )
+    if not ler_supabase(consulta).data:
+        raise HTTPException(404, "NPC ou local não encontrado nesta campanha.")
+
+    supabase.table("handout_pistas").upsert({
+        "handout_id": hid,
+        "campaign_id": campanha,
+        "tipo": body.tipo,
+        "entidade_id": entidade_id,
+    }, on_conflict="handout_id").execute()
+    return {"success": True}
+
 class EnviarHandoutRequest(BaseModel):
     todos: bool = False
     character_ids: list[str] = []
@@ -2840,9 +2903,8 @@ class EnviarHandoutRequest(BaseModel):
 
 @app.post("/gallery/{handout_id}/enviar", dependencies=MESTRE)
 async def enviar_handout(handout_id: str, body: EnviarHandoutRequest):
-    h = supabase.table("gallery").select("id, name, type").eq("id", handout_id).limit(1).execute()
-    if not h.data or h.data[0].get("type") != "handout":
-        raise HTTPException(404, "Handout não encontrado")
+    campanha = campanha_atual()
+    h = confirmar_handout_da_campanha(handout_id, campanha)
 
     if body.todos:
         supabase.table("gallery").update({"revealed": True}).eq("id", handout_id).execute()
@@ -2859,7 +2921,7 @@ async def enviar_handout(handout_id: str, body: EnviarHandoutRequest):
             [{"handout_id": handout_id, "character_id": cid} for cid in destinatarios]
         ).execute()
 
-    nome = h.data[0]["name"]
+    nome = h["name"]
     for cid in destinatarios:
         try:
             supabase.table("secret_messages").insert({
@@ -2868,6 +2930,11 @@ async def enviar_handout(handout_id: str, body: EnviarHandoutRequest):
                 "message": f"📜 Você recebeu um documento: {nome}. Veja na aba Documentos da sua ficha.",
                 "lida": False,
             }).execute()
+            validos = (
+                    supabase.table("characters").select("id")
+                    .eq("campaign_id", campanha).in_("id", ids)
+                    .execute().data or []
+            )
 
             char_res = supabase.table("characters").select("user_id").eq("id", cid).single().execute()
             if char_res.data and char_res.data.get("user_id"):
@@ -2880,6 +2947,13 @@ async def enviar_handout(handout_id: str, body: EnviarHandoutRequest):
 
 @app.get("/gallery/handouts-para/{character_id}", dependencies=[Depends(dono_ou_mestre)])
 def handouts_do_personagem(character_id: str):
+    campanha = campanha_atual()
+    consulta = (
+        supabase.table("characters").select("id")
+        .eq("campaign_id", campanha).eq("id", character_id).limit(1)
+    )
+    if not ler_supabase(consulta).data:
+        raise HTTPException(404, "Personagem não encontrado nesta campanha.")
     publicos = supabase.table("gallery").select("*") \
         .eq("campaign_id", campanha_atual()).eq("type", "handout").eq("revealed", True).execute().data or []
     diretos = supabase.table("handout_recipients").select("gallery(*)") \
@@ -2887,12 +2961,33 @@ def handouts_do_personagem(character_id: str):
     vistos = {h["id"]: h for h in publicos}
     for r in diretos:
         g = r.get("gallery")
-        if g:
+        if g and g.get("campaign_id") == campanha and g.get("type") == "handout":
             vistos.setdefault(g["id"], g)
     lista = sorted(vistos.values(), key=lambda h: h.get("created_at") or "", reverse=True)
     abertos = {r["handout_id"] for r in (supabase.table("handout_abertos").select("handout_id")
                .eq("character_id", character_id).execute().data or [])}
     lista = ocultar_cofre(lista, abertos)
+    ids_abertos = [h["id"] for h in lista if not h.get("bloqueado")]
+    if ids_abertos:
+        consulta = (
+            supabase.table("handout_pistas").select("handout_id,tipo,entidade_id")
+            .eq("campaign_id", campanha).in_("handout_id", ids_abertos)
+        )
+        pistas = ler_supabase(consulta).data or []
+
+        if pistas:
+            reveladas = enciclopedia._ja_reveladas(campanha)
+            por_handout = {
+                str(p["handout_id"]): {
+                    "tipo": p["tipo"],
+                    "entidade_id": p["entidade_id"],
+                }
+                for p in pistas
+                if (p["tipo"], str(p["entidade_id"])) in reveladas
+            }
+            for handout in lista:
+                if str(handout["id"]) in por_handout:
+                    handout["pista"] = por_handout[str(handout["id"])]
     return {"success": True, "data": lista}
 
 
