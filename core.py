@@ -5,7 +5,9 @@ import json
 from dotenv import load_dotenv
 from supabase import create_client, Client
 from contextvars import ContextVar
-
+from time import sleep
+from fastapi import HTTPException
+from httpx import ConnectError, ReadError, TimeoutException
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -28,6 +30,18 @@ _origem = "SUPABASE_SERVICE_KEY" if os.getenv("SUPABASE_SERVICE_KEY") else "SUPA
 print(f"[core] chave vinda de {_origem}, papel: {_papel_da_chave(SUPABASE_CHAVE)}", flush=True)
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_CHAVE)
+def ler_supabase(consulta):
+    for tentativa in range(2):
+        try:
+            return consulta.execute()
+        except (ConnectError, ReadError, TimeoutException) as exc:
+            if tentativa == 0:
+                sleep(0.3)
+            else:
+                print(f"[Supabase] Falha de leitura: {type(exc).__name__}: {exc}", flush=True)
+                raise HTTPException(
+                    503, "O banco está temporariamente indisponível. Tente novamente."
+                ) from exc
 CAMPANHA_PADRAO = "00000000-0000-0000-0000-000000000001"
 CAMPANHA_ID = CAMPANHA_PADRAO
 limiter = Limiter(key_func=get_remote_address)

@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 import re
 from typing import Optional
 from auth import exigir_mestre
-from core import supabase, campanha_atual
+from core import supabase, campanha_atual, ler_supabase
 from typing import Literal
 from uuid import UUID
 from servicos import calendario_atual
@@ -275,13 +275,14 @@ def listar_favores_pendentes(campaign_id: str):
     if campaign_id != campanha_atual():
         raise HTTPException(404, "Campanha não encontrada.")
 
-    linhas = (
+    consulta = (
         supabase.table("relationships")
         .select("id,source_type,source_id,target_type,target_id,note,favor_data_alvo")
         .eq("campaign_id", campaign_id).eq("kind", "deve_favor")
         .eq("favor_cumprido", False).not_.is_("favor_data_alvo", "null")
-        .order("favor_data_alvo").execute().data or []
+        .order("favor_data_alvo")
     )
+    linhas = ler_supabase(consulta).data or []
     if not linhas:
         return {"data": []}
 
@@ -298,13 +299,16 @@ def listar_favores_pendentes(campaign_id: str):
         if not ids:
             continue
 
-        pessoas = (
+        consulta_pessoas = (
             supabase.table(tabela).select("id,name,data")
-            .eq("campaign_id", campaign_id).in_("id", list(ids)).execute().data or []
+            .eq("campaign_id", campaign_id).in_("id", list(ids))
         )
+        pessoas = ler_supabase(consulta_pessoas).data or []
+
         for pessoa in pessoas:
+            dados = pessoa.get("data") or {}
             nomes[(tipo, str(pessoa["id"]))] = (
-                (pessoa.get("data") or {}).get("name") or pessoa.get("name") or "Sem nome"
+                    dados.get("name") or pessoa.get("name") or "Sem nome"
             )
 
     resultado = []

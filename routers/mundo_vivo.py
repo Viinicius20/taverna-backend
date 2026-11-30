@@ -1,5 +1,5 @@
 from auth import MESTRE
-from core import supabase
+from core import supabase, ler_supabase
 from datetime import datetime
 from fastapi import APIRouter
 from fastapi import Body
@@ -315,9 +315,12 @@ async def criar_flag(req: FlagRequest):
 
 
 @router.get("/flags/{campaign_id}", dependencies=MESTRE)
-async def listar_flags(campaign_id: str):
-    result = supabase.table("campaign_flags").select("*").eq("campaign_id", campaign_id).order("key").execute()
-    return {"success": True, "data": result.data}
+def listar_flags(campaign_id: str):
+    consulta = (
+        supabase.table("campaign_flags").select("*")
+        .eq("campaign_id", campaign_id).order("key")
+    )
+    return {"success": True, "data": ler_supabase(consulta).data}
 
 
 @router.patch("/flags/{flag_id}", dependencies=MESTRE)
