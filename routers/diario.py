@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from core import supabase, campanha_atual
+from core import supabase, campanha_atual, ler_supabase
 from auth import dono_ou_mestre
 from fastapi import Depends
 from locais_util import indice_de_locais
 from routers.enciclopedia import _ja_reveladas, _npcs_por_local
+from routers.mundo_vivo import consulta_mudancas_publicadas
 
 from auth import dono_ou_mestre, exigir_mestre
 
@@ -114,6 +115,29 @@ def diario_do_personagem(character_id: str):
         .limit(100).execute().data or []
     )
 
+    campanha = campanha_atual()
+    mudancas_mundo = (
+        ler_supabase(consulta_mudancas_publicadas(campanha).limit(100)).data or []
+    )
+
+    ids_locais = {
+        str(item["mudanca_local_id"])
+        for item in mudancas_mundo
+        if item["mudanca_local_id"]
+    }
+    if ids_locais:
+        consulta = (
+            supabase.table("descobertas").select("entidade_id")
+            .eq("campaign_id", campanha).eq("tipo", "local")
+            .is_("personagem_id", "null").in_("entidade_id", list(ids_locais))
+        )
+        locais_publicos = {
+            str(linha["entidade_id"]) for linha in (ler_supabase(consulta).data or [])
+        }
+        for item in mudancas_mundo:
+            if str(item["mudanca_local_id"]) not in locais_publicos:
+                item["mudanca_local_id"] = None
+
     return {"success": True, "data": {
         "fatos": fatos,
         "npcs": npcs,
@@ -121,6 +145,7 @@ def diario_do_personagem(character_id: str):
         "notas": notas,
         "descobertas": descobertas,
         "rumores_concluidos": rumores_concluidos,
+        "mudancas_mundo": mudancas_mundo,
     }}
 
 

@@ -1,15 +1,16 @@
 from auth import MESTRE
-from core import supabase, ler_supabase
+from core import supabase, campanha_atual, ler_supabase
 from datetime import datetime
 from fastapi import APIRouter
 from fastapi import Body
 from fastapi import HTTPException
 from ia import gerar_texto_com_gemini
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from servicos import propagar_consequencias_evento
 from typing import Optional
 import json
 from servicos import calendario_atual
+from uuid import UUID
 
 router = APIRouter()
 
@@ -264,6 +265,78 @@ def atualizar_evento_mundo(event_id: str, req: UpdateWorldEventRequest):
 
     return {"success": True}
 
+class MudancaPublicaReq(BaseModel):
+    titulo: str = Field(min_length=1, max_length=120)
+    texto: str = Field(min_length=1, max_length=1500)
+    local_id: UUID | None = None
+    usar_encontros: bool = False
+
+
+def consulta_mudancas_publicadas(campanha: str):
+    return (
+        supabase.table("world_events").select(
+            "id,mudanca_titulo,mudanca_texto,mudanca_local_id,"
+            "mudanca_dia,mudanca_usar_encontros"
+        )
+        .eq("campaign_id", campanha).eq("status", "concluido")
+        .not_.is_("mudanca_publicada_em", "null")
+        .order("mudanca_publicada_em", desc=True)
+    )
+
+@router.put("/world-events/{event_id}/mudanca-publica", dependencies=MESTRE)
+def publicar_mudanca(event_id: UUID, body: MudancaPublicaReq):
+    campanha = campanha_atual()
+    titulo = body.titulo.strip()
+    texto = body.texto.strip()
+
+    if not titulo or not texto:
+        raise HTTPException(400, "Preencha o título e o texto público.")
+
+    local_id = str(body.local_id) if body.local_id else None
+    if local_id:
+        consulta = (
+            supabase.table("locations").select("id")
+            .eq("campaign_id", campanha).eq("id", local_id).limit(1)
+        )
+        if not ler_supabase(consulta).data:
+            raise HTTPException(400, "Escolha um local da campanha atual.")
+
+    cal = calendario_atual(campanha)
+    linhas = (
+        supabase.table("world_events").update({
+            "mudanca_titulo": titulo,
+            "mudanca_texto": texto,
+            "mudanca_local_id": local_id,
+            "mudanca_dia": cal["dia_total"],
+            "mudanca_usar_encontros": body.usar_encontros,
+            "mudanca_publicada_em": datetime.utcnow().isoformat(),
+        })
+        .eq("id", str(event_id)).eq("campaign_id", campanha)
+        .eq("status", "concluido").execute().data or []
+    )
+
+    if not linhas:
+        raise HTTPException(404, "Evento concluído não encontrado nesta campanha.")
+    return {"success": True}
+
+@router.delete("/world-events/{event_id}/mudanca-publica", dependencies=MESTRE)
+def retirar_mudanca(event_id: UUID):
+    linhas = (
+        supabase.table("world_events").update({
+            "mudanca_titulo": None,
+            "mudanca_texto": None,
+            "mudanca_local_id": None,
+            "mudanca_dia": None,
+            "mudanca_usar_encontros": False,
+            "mudanca_publicada_em": None,
+        })
+        .eq("id", str(event_id)).eq("campaign_id", campanha_atual())
+        .execute().data or []
+    )
+
+    if not linhas:
+        raise HTTPException(404, "Evento não encontrado nesta campanha.")
+    return {"success": True}
 
 @router.get("/world-changelog/{campaign_id}/nao-lido/{personagem_id}")
 def changelog_nao_lido(campaign_id: str, personagem_id: str):

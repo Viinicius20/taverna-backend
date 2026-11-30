@@ -1417,32 +1417,56 @@ async def generate_encounter(req: EncountroRequest):
         except Exception as e:
             print(f"[AVISO] Falha ao buscar estado do mundo: {e}")
 
-    bloco_mundo = f"""
-ESTADO ATUAL DO MUNDO:
-{contexto_mundo}
+        if req.usar_mundo:
+            try:
+                campanha = campanha_atual()
+                local_id = rumores.local_atual(campanha)
+                consulta = mundo_vivo.consulta_mudancas_publicadas(campanha) \
+                    .eq("mudanca_usar_encontros", True)
 
-O encontro DEVE ser coerente com esse estado. Evite encontros genéricos e aleatórios
-(ex: "3 goblins atacam") quando o mundo está em guerra, crise ou tensão. Prefira situações
-que reflitam o que está acontecendo (desertores, patrulhas, refugiados, espiões, emissários),
-podendo ou não ser combate. Escolha apenas os elementos do estado que fazem sentido para
-este bioma; não precisa usar todos.
-""" if contexto_mundo else ""
+                if local_id:
+                    consulta = consulta.or_(
+                        f"mudanca_local_id.is.null,mudanca_local_id.eq.{local_id}"
+                    )
+                else:
+                    consulta = consulta.is_("mudanca_local_id", "null")
+
+                mudancas = ler_supabase(consulta.limit(5)).data or []
+                if mudancas:
+                    resumo = "\n".join(
+                        f"- {item['mudanca_titulo']}: {item['mudanca_texto']}"
+                        for item in mudancas
+                    )
+                    contexto_mundo += "\n\nMudanças públicas relevantes:\n" + resumo
+            except Exception as e:
+                print(f"[AVISO] Falha ao ler mudanças para o encontro: {e}", flush=True)
+
+    bloco_mundo = f"""
+    ESTADO ATUAL DO MUNDO:
+    {contexto_mundo}
+    
+    O encontro DEVE ser coerente com esse estado. Evite encontros genéricos e aleatórios
+    (ex: "3 goblins atacam") quando o mundo está em guerra, crise ou tensão. Prefira situações
+    que reflitam o que está acontecendo (desertores, patrulhas, refugiados, espiões, emissários),
+    podendo ou não ser combate. Escolha apenas os elementos do estado que fazem sentido para
+    este bioma; não precisa usar todos.
+    """ if contexto_mundo else ""
 
     prompt = f"""Você é um mestre de D&D 5e experiente.
-Gere um encontro para um grupo de nível {req.nivel} em {req.bioma}.
-{f'Contexto adicional: {req.contexto}' if req.contexto else ''}
-{bloco_mundo}
-Retorne APENAS um JSON válido:
-{{
-  "titulo": "Nome do encontro",
-  "descricao": "Descrição atmosférica da cena em 2-3 frases",
-  "inimigos": [
-    {{"nome": "Nome do inimigo", "quantidade": 2, "cr": "1/2"}}
-  ],
-  "diferencial": "Um elemento surpresa ou twist do encontro",
-  "recompensa": "Sugestão de recompensa (XP e itens)",
-  "ligacao_mundo": "Em 1 frase, como este encontro se conecta ao estado do mundo (vazio se não houver estado)"
-}}"""
+    Gere um encontro para um grupo de nível {req.nivel} em {req.bioma}.
+    {f'Contexto adicional: {req.contexto}' if req.contexto else ''}
+    {bloco_mundo}
+    Retorne APENAS um JSON válido:
+    {{
+      "titulo": "Nome do encontro",
+      "descricao": "Descrição atmosférica da cena em 2-3 frases",
+      "inimigos": [
+        {{"nome": "Nome do inimigo", "quantidade": 2, "cr": "1/2"}}
+      ],
+      "diferencial": "Um elemento surpresa ou twist do encontro",
+      "recompensa": "Sugestão de recompensa (XP e itens)",
+      "ligacao_mundo": "Em 1 frase, como este encontro se conecta ao estado do mundo (vazio se não houver estado)"
+    }}"""
     try:
         raw = gerar_texto_com_gemini(prompt).strip().replace("```json", "").replace("```", "").strip()
         return {"success": True, "data": json.loads(raw)}

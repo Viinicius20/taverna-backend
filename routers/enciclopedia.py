@@ -6,10 +6,11 @@ from utils import estado_por_pontos
 from locais_util import indice_de_locais, normalizar_nome
 from routers.relacoes import TIPO_REL, vinculos_brutos
 from routers.npc_notas import NotasReq, gravar as gravar_nota_npc
+from routers.mundo_vivo import consulta_mudancas_publicadas
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from auth import MESTRE, usuario_atual
-from core import supabase, campanha_atual
+from core import supabase, campanha_atual, ler_supabase
 from ia import gerar_texto_com_gemini
 from uuid import UUID
 import json
@@ -388,6 +389,14 @@ def _montar_atlas(campaign_id: str, locais_ok=None, regioes_ok=None, npcs_ok=Non
         fid = r.get("faction_id")
         return str(fid) if fid and (faccoes_ok is None or str(fid) in faccoes_ok) else None
 
+    mudancas_por_local = {}
+    consulta = consulta_mudancas_publicadas(campaign_id) \
+        .not_.is_("mudanca_local_id", "null")
+
+    for mudanca in ler_supabase(consulta).data or []:
+        local_id = str(mudanca["mudanca_local_id"])
+        mudancas_por_local.setdefault(local_id, []).append(mudanca)
+
     pins = [
         {
             **_norm_local(r),
@@ -397,6 +406,7 @@ def _montar_atlas(campaign_id: str, locais_ok=None, regioes_ok=None, npcs_ok=Non
             "regiao_id": r.get("regiao_id"),
             "npcs": por_local.get(str(r["id"]), []),
             "faccao_id": faccao_visivel(r),
+            "mudancas": mudancas_por_local.get(str(r["id"]), []),
         }
         for r in locais
         if locais_ok is None or str(r["id"]) in locais_ok
