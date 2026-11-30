@@ -28,7 +28,7 @@ from datetime import datetime
 from utils import limpar_texto
 from utils import MAXIMO
 from core import supabase, campanha_atual, limiter, ler_supabase
-from routers import wiki, fatos, diario, tv, mundo_vivo, mundo_fisico, extras, publica, cofre, calendario, prazos, relacoes, npc_notas, sessao_zero, health, rolagens, tesouro, enciclopedia, lendas, faccao_notas, faccoes_atlas, bestiario_fotos, rumores, encontros, pedidos_rolagem
+from routers import wiki, fatos, diario, tv, mundo_vivo, mundo_fisico, extras, publica, cofre, calendario, prazos, relacoes, npc_notas, sessao_zero, health, rolagens, tesouro, enciclopedia, lendas, faccao_notas, faccoes_atlas, bestiario_fotos, rumores, encontros, pedidos_rolagem, livros
 from auth import confere_senha, criar_token, hash_senha, exigir_mestre, MESTRE, usuario_atual, usuario_opcional, dono_ou_mestre, dono_da_lista, checar_campanha
 from servicos import ocultar_cofre, texto_handout
 from core import _campanha_ctx, CAMPANHA_PADRAO, UUID_RE
@@ -90,44 +90,6 @@ def get_vapid_private_key_object():
 # ===================== CONFIG =====================
 app = FastAPI(title="Taverna", dependencies=[Depends(checar_campanha)])
 
-ARQUETIPOS_POR_CLASSE = {
-    "Guerreiro": {"nivel": 3, "arquetipos": ["Campeão", "Cavaleiro Arcano", "Mestre de Batalha", "Cavaleiro Eldritch", "Samurai", "Lutador", "Cavaleiro Rúnico", "Guerreiro Psíquico"]},
-    "Fighter": {"nivel": 3, "arquetipos": ["Champion", "Arcane Archer", "Battle Master", "Eldritch Knight", "Samurai", "Psi Warrior", "Rune Knight", "Cavalier"]},
-
-    "Monge": {"nivel": 3, "arquetipos": ["Guerreiro da Mão Aberta", "Sombra", "Elemento", "Alma do Sol", "Punho Bêbado", "Kensei"]},
-    "Monk": {"nivel": 3, "arquetipos": ["Open Hand", "Shadow", "Four Elements", "Sun Soul", "Drunken Master", "Kensei"]},
-
-    "Ladino": {"nivel": 3, "arquetipos": ["Trapaceiro Arcano", "Assassino", "Ladrão", "Swashbuckler", "Inquisidor", "Fantasma", "Espadachim da Alma"]},
-    "Rogue": {"nivel": 3, "arquetipos": ["Arcane Trickster", "Assassin", "Thief", "Swashbuckler", "Inquisitive", "Phantom", "Soulknife"]},
-
-    "Mago": {"nivel": 2, "arquetipos": ["Evocação", "Abjuração", "Ilusão", "Necromancia", "Adivinhação", "Transmutação", "Encantamento", "Conjuração", "Ordem dos Escribas", "Cantor de Espadas"]},
-    "Wizard": {"nivel": 2, "arquetipos": ["Evocation", "Abjuration", "Illusion", "Necromancy", "Divination", "Transmutation", "Enchantment", "Conjuration", "Order of Scribes", "Bladesinging"]},
-
-    "Clérigo": {"nivel": 1, "arquetipos": ["Vida", "Luz", "Conhecimento", "Guerra", "Natureza", "Tempestade", "Enganação", "Morte", "Paz", "Crepúsculo"]},
-    "Cleric": {"nivel": 1, "arquetipos": ["Life", "Light", "Knowledge", "War", "Nature", "Tempest", "Trickery", "Death", "Peace", "Twilight"]},
-
-    "Bardo": {"nivel": 3, "arquetipos": ["Colégio do Saber", "Colégio do Valor", "Colégio da Criação", "Colégio da Eloquência", "Colégio dos Sussurros"]},
-    "Bard": {"nivel": 3, "arquetipos": ["College of Lore", "College of Valor", "College of Creation", "College of Eloquence", "College of Whispers"]},
-
-    "Bruxo": {"nivel": 1, "arquetipos": ["Arquifada", "Ancião", "Diabo", "Gólem", "Celestial", "Lâmina Amaldiçoada"]},
-    "Warlock": {"nivel": 1, "arquetipos": ["Archfey", "Great Old One", "Fiend", "Hexblade", "Celestial", "Undying"]},
-
-    "Paladino": {"nivel": 3, "arquetipos": ["Devoção", "Vingança", "Ancestral", "Glória", "Conquista", "Redenção"]},
-    "Paladin": {"nivel": 3, "arquetipos": ["Devotion", "Vengeance", "Ancients", "Glory", "Conquest", "Redemption"]},
-
-    "Druida": {"nivel": 2, "arquetipos": ["Círculo da Lua", "Círculo da Terra", "Círculo dos Sonhos", "Círculo do Pastor", "Círculo das Estrelas"]},
-    "Druid": {"nivel": 2, "arquetipos": ["Circle of the Moon", "Circle of the Land", "Circle of Dreams", "Circle of the Shepherd", "Circle of Stars"]},
-
-    "Patrulheiro": {"nivel": 3, "arquetipos": ["Caçador", "Mestre das Bestas", "Deslizador Horizonte", "Andarilho Feérico", "Enxameador"]},
-    "Ranger": {"nivel": 3, "arquetipos": ["Hunter", "Beast Master", "Gloom Stalker", "Fey Wanderer", "Swarmkeeper"]},
-
-    "Feiticeiro": {"nivel": 1, "arquetipos": ["Origem Dracônica", "Magia Selvagem", "Alma Divina", "Sombra", "Mente Aberrante", "Alma Mecânica"]},
-    "Sorcerer": {"nivel": 1, "arquetipos": ["Draconic Bloodline", "Wild Magic", "Divine Soul", "Shadow Magic", "Aberrant Mind", "Clockwork Soul"]},
-
-    "Bárbaro": {"nivel": 3, "arquetipos": ["Berserker", "Totem", "Zealot", "Storm Herald", "Magia Selvagem", "Fera Ancestral"]},
-    "Barbarian": {"nivel": 3, "arquetipos": ["Berserker", "Totem Warrior", "Zealot", "Storm Herald", "Wild Magic", "Beast"]},
-}
-
 CAMPOS_PUBLICOS = ("name", "race", "class", "background", "level",
                    "attributes", "combat", "features", "background_story")
 COMBATE_PUBLICO = ("hp_max", "hp", "ac", "ca", "initiative", "speed",
@@ -183,6 +145,7 @@ app.include_router(faccoes_atlas.router)
 app.include_router(bestiario_fotos.router)
 app.include_router(rumores.router)
 app.include_router(encontros.router)
+app.include_router(livros.router)
 app.include_router(pedidos_rolagem.router)
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
@@ -1605,13 +1568,6 @@ async def get_secret_messages(character_id: str):
         return {"success": True, "data": response.data}
     except Exception as e:
         raise HTTPException(500, f"Erro ao buscar mensagens: {str(e)}")
-
-@app.get("/arquetipos/{class_name}", dependencies=[Depends(usuario_atual)])
-async def get_arquetipos(class_name: str):
-    info = ARQUETIPOS_POR_CLASSE.get(class_name)
-    if not info:
-        return {"nivel": 3, "arquetipos": []}
-    return info
 
 @app.patch("/secret-messages/{message_id}/lida", dependencies=[Depends(usuario_atual)])
 async def mark_as_read(message_id: str):
