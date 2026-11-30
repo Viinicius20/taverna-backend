@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
-
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from postgrest.exceptions import APIError
 from pydantic import BaseModel, Field
@@ -13,7 +13,10 @@ from routers.enciclopedia import _indice
 router = APIRouter(tags=["rumores"])
 INTERVALO = timedelta(hours=72)
 FONTE_PADRAO = "Uma pessoa na taverna"
-CAMPOS_PUBLICOS = "id,texto,fonte,local_id,entidade_tipo,entidade_id,anotado_em"
+CAMPOS_PUBLICOS = (
+    "id,texto,fonte,local_id,entidade_tipo,entidade_id,anotado_em,"
+    "conclusao_estado,conclusao_texto,conclusao_dia,conclusao_em"
+)
 CAMPOS_GESTAO = "id,texto,fonte,local_id,ativo,entidade_tipo,entidade_id"
 
 
@@ -129,6 +132,36 @@ def anotar_fala(fala_id: UUID, user: dict = Depends(usuario_atual)):
         )
         if not ja_anotada:
             raise HTTPException(404, "Fala não encontrada.")
+    return {"success": True}
+
+class ConclusaoRumor(BaseModel):
+    estado: Literal["confirmado", "desmentido", "parcial"]
+    texto: str = Field(min_length=1, max_length=1000)
+
+
+@router.patch("/rumores/mural/{fala_id}/conclusao", dependencies=[Depends(exigir_mestre)])
+def concluir_rumor(fala_id: UUID, body: ConclusaoRumor):
+    texto = texto_valido(body.texto)
+    campanha = campanha_atual()
+    calendario = (
+        supabase.table("calendario").select("dia_total")
+        .eq("campaign_id", campanha).limit(1).execute().data or []
+    )
+    dia_total = (calendario[0].get("dia_total") or 0) if calendario else 0
+
+    linhas = (
+        supabase.table("rumores_mural").update({
+            "conclusao_estado": body.estado,
+            "conclusao_texto": texto,
+            "conclusao_dia": dia_total,
+            "conclusao_em": datetime.now(timezone.utc).isoformat(),
+        })
+        .eq("campaign_id", campanha).eq("id", str(fala_id))
+        .not_.is_("anotado_em", "null").execute().data or []
+    )
+    if not linhas:
+        raise HTTPException(404, "Rumor não encontrado no quadro.")
+
     return {"success": True}
 
 @router.delete("/rumores/mural/{fala_id}", dependencies=[Depends(exigir_mestre)])

@@ -104,12 +104,23 @@ def diario_do_personagem(character_id: str):
             if item["tipo"] == "npc":
                 item["local_id"] = pin_por_npc.get(item["entidade_id"])
 
+    rumores_concluidos = (
+        supabase.table("rumores_mural")
+        .select("id,conclusao_estado,conclusao_texto,conclusao_dia")
+        .eq("campaign_id", campanha_atual())
+        .not_.is_("anotado_em", "null")
+        .not_.is_("conclusao_em", "null")
+        .order("conclusao_em", desc=True)
+        .limit(100).execute().data or []
+    )
+
     return {"success": True, "data": {
         "fatos": fatos,
         "npcs": npcs,
         "sessoes": sessoes,
         "notas": notas,
         "descobertas": descobertas,
+        "rumores_concluidos": rumores_concluidos,
     }}
 
 
