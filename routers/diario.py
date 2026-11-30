@@ -51,7 +51,11 @@ def diario_do_personagem(character_id: str):
         if f.get("todos_jogadores") or character_id in (f.get("personagens_que_sabem") or [])
     ]
 
-    rec = supabase.table("npc_conhecidos").select("npc_id").eq("character_id", character_id).execute().data or []
+    consulta_conhecidos = (
+        supabase.table("npc_conhecidos").select("npc_id")
+        .eq("character_id", character_id)
+    )
+    rec = ler_supabase(consulta_conhecidos).data or []
     npc_ids = [r["npc_id"] for r in rec]
     npcs = []
     if npc_ids:
