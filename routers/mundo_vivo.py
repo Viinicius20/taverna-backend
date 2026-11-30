@@ -403,16 +403,27 @@ def listar_consequencias(campaign_id: str):
 
 @router.get("/consequencias/prontas/{campaign_id}", dependencies=MESTRE)
 def consequencias_prontas(campaign_id: str):
-    """Consequências com condição automática já satisfeita, ainda ocultas."""
-    ocultas = supabase.table("consequencias_ocultas").select("*") \
-        .eq("campaign_id", campaign_id).eq("status", "oculta").execute().data or []
+    consulta_ocultas = (
+        supabase.table("consequencias_ocultas").select("*")
+        .eq("campaign_id", campaign_id).eq("status", "oculta")
+    )
+    ocultas = ler_supabase(consulta_ocultas).data or []
+    if not ocultas:
+        return {"data": []}
 
-    ultima = supabase.table("sessions").select("session_number") \
-        .eq("campaign_id", campaign_id).order("session_number", desc=True).limit(1).execute().data
+    consulta_sessao = (
+        supabase.table("sessions").select("session_number")
+        .eq("campaign_id", campaign_id)
+        .order("session_number", desc=True).limit(1)
+    )
+    ultima = ler_supabase(consulta_sessao).data or []
     sessao_atual = ultima[0]["session_number"] if ultima else 0
 
-    flags_ativas = supabase.table("campaign_flags").select("key") \
-        .eq("campaign_id", campaign_id).eq("value", True).execute().data or []
+    consulta_flags = (
+        supabase.table("campaign_flags").select("key")
+        .eq("campaign_id", campaign_id).eq("value", True)
+    )
+    flags_ativas = ler_supabase(consulta_flags).data or []
     flags_keys = {f["key"] for f in flags_ativas}
 
     prontas = []
