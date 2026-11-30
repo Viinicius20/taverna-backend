@@ -3,7 +3,11 @@ from pydantic import BaseModel, Field
 import re
 from typing import Optional
 from auth import exigir_mestre
-from core import supabase
+from core import supabase, campanha_atual
+from typing import Literal
+from uuid import UUID
+from servicos import calendario_atual
+from utils import converter_dia, formatar_data
 
 router = APIRouter()
 
@@ -109,7 +113,10 @@ def grafo(campaign_id: str, como: Optional[str] = None):
     validas = [
         {"id": a["id"], "source": f"{a['source_type']}:{a['source_id']}",
          "target": f"{a['target_type']}:{a['target_id']}",
-         "kind": a["kind"], "note": a["note"], "secret": a["secret"]}
+         "kind": a["kind"], "note": a["note"], "secret": a["secret"],
+         "favor_data_alvo": a.get("favor_data_alvo") if not como else None,
+         "favor_cumprido": bool(a.get("favor_cumprido")) if not como else False,
+         }
         for a in arestas
         if f"{a['source_type']}:{a['source_id']}" in nos and f"{a['target_type']}:{a['target_id']}" in nos
     ]
@@ -162,6 +169,9 @@ def editar_relacao(campaign_id: str, relacao_id: str, body: RelacaoEdicao):
     campos = {}
     if body.kind is not None:
         campos["kind"] = body.kind
+        if body.kind != "deve_favor":
+            campos["favor_data_alvo"] = None
+            campos["favor_cumprido"] = False
     if body.note is not None:
         campos["note"] = body.note.strip()[:300]
     if body.secret is not None:
@@ -215,3 +225,103 @@ def vinculos_brutos(campaign_id: str, tipo_rel: str, entidade_id: str):
                       "nota": a.get("note") or "", "secreto": bool(a.get("secret")),
                       "outro_tipo": t, "outro_id": i, "nome": nome})
     return saida
+
+class PrazoFavorReq(BaseModel):
+    acao: Literal["definir", "cumprir", "remover"]
+    em_dias: int | None = Field(default=None, ge=1, le=36500)
+
+
+@router.put("/relacoes/{campaign_id}/{relacao_id}/prazo-favor", dependencies=[Depends(exigir_mestre)])
+def alterar_prazo_favor(campaign_id: str, relacao_id: UUID, body: PrazoFavorReq):
+    if campaign_id != campanha_atual():
+        raise HTTPException(404, "Campanha não encontrada.")
+
+    linhas = (
+        supabase.table("relationships")
+        .select("source_type,target_type,favor_data_alvo")
+        .eq("campaign_id", campaign_id).eq("id", str(relacao_id))
+        .eq("kind", "deve_favor").limit(1).execute().data or []
+    )
+    if not linhas or {linhas[0]["source_type"], linhas[0]["target_type"]} != {"npc", "character"}:
+        raise HTTPException(404, "Favor entre NPC e personagem não encontrado.")
+
+    consulta = supabase.table("relationships")
+
+    if body.acao == "definir":
+        if body.em_dias is None:
+            raise HTTPException(400, "Informe em quantos dias vence o favor.")
+        alvo = calendario_atual(campaign_id)["dia_total"] + body.em_dias
+        dados = {"favor_data_alvo": alvo, "favor_cumprido": False}
+    elif body.acao == "cumprir":
+        dados = {"favor_cumprido": True}
+    else:
+        dados = {"favor_data_alvo": None, "favor_cumprido": False}
+
+    atualizacao = (
+        consulta.update(dados)
+        .eq("campaign_id", campaign_id).eq("id", str(relacao_id))
+        .eq("kind", "deve_favor")
+    )
+    if body.acao == "cumprir":
+        atualizacao = atualizacao.not_.is_("favor_data_alvo", "null")
+
+    if not atualizacao.execute().data:
+        raise HTTPException(409, "O vínculo mudou ou está sem prazo. Atualize a lista.")
+    return {"success": True}
+
+
+@router.get("/relacoes/{campaign_id}/favores-pendentes", dependencies=[Depends(exigir_mestre)])
+def listar_favores_pendentes(campaign_id: str):
+    if campaign_id != campanha_atual():
+        raise HTTPException(404, "Campanha não encontrada.")
+
+    linhas = (
+        supabase.table("relationships")
+        .select("id,source_type,source_id,target_type,target_id,note,favor_data_alvo")
+        .eq("campaign_id", campaign_id).eq("kind", "deve_favor")
+        .eq("favor_cumprido", False).not_.is_("favor_data_alvo", "null")
+        .order("favor_data_alvo").execute().data or []
+    )
+    if not linhas:
+        return {"data": []}
+
+    cal = calendario_atual(campaign_id)
+    nomes = {}
+
+    for tipo, tabela in (("npc", "npcs"), ("character", "characters")):
+        ids = {
+            linha[f"{lado}_id"]
+            for linha in linhas
+            for lado in ("source", "target")
+            if linha[f"{lado}_type"] == tipo
+        }
+        if not ids:
+            continue
+
+        pessoas = (
+            supabase.table(tabela).select("id,name,data")
+            .eq("campaign_id", campaign_id).in_("id", list(ids)).execute().data or []
+        )
+        for pessoa in pessoas:
+            nomes[(tipo, str(pessoa["id"]))] = (
+                (pessoa.get("data") or {}).get("name") or pessoa.get("name") or "Sem nome"
+            )
+
+    resultado = []
+    for linha in linhas:
+        de = (linha["source_type"], str(linha["source_id"]))
+        para = (linha["target_type"], str(linha["target_id"]))
+        if de not in nomes or para not in nomes:
+            continue
+
+        alvo = linha["favor_data_alvo"]
+        resultado.append({
+            "id": linha["id"],
+            "npc_id": de[1] if de[0] == "npc" else para[1],
+            "titulo": f"{nomes[de]} deve um favor a {nomes[para]}",
+            "nota": linha.get("note"),
+            "data": formatar_data(converter_dia(alvo, cal["meses"], cal["ano_inicial"])),
+            "faltam": alvo - cal["dia_total"],
+        })
+
+    return {"data": resultado}
