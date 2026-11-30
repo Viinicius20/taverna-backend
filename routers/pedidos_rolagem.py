@@ -1,12 +1,10 @@
 from typing import Literal
 from uuid import UUID, uuid4
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from postgrest.exceptions import APIError
 from pydantic import BaseModel, Field
-
 from auth import exigir_mestre, usuario_atual
-from core import campanha_atual, limiter, supabase
+from core import campanha_atual, limiter, supabase, ler_supabase
 from motor_dados import rolar
 
 router = APIRouter(prefix="/pedidos-rolagem", tags=["pedidos-rolagem"])
@@ -168,12 +166,12 @@ def fechar_pedido(pedido_id: UUID):
 def pedidos_do_personagem(character_id: UUID, user: dict = Depends(usuario_atual)):
     ficha_do_jogador(character_id, user)
 
-    linhas = (
+    consulta = (
         supabase.table("pedidos_rolagem").select(CAMPOS_PEDIDO)
         .eq("campaign_id", campanha_atual()).eq("character_id", str(character_id))
-        .eq("fechado", False).order("criado_em", desc=True).execute().data or []
+        .eq("fechado", False).order("criado_em", desc=True)
     )
-    return {"data": [dados_do_jogador(linha) for linha in linhas]}
+    linhas = ler_supabase(consulta).data or []
 
 
 @router.post("/{linha_id}/responder")

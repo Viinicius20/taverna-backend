@@ -30,7 +30,7 @@ from utils import MAXIMO
 from core import supabase, campanha_atual, limiter, ler_supabase
 from routers import wiki, fatos, diario, tv, mundo_vivo, mundo_fisico, extras, publica, cofre, calendario, prazos, relacoes, npc_notas, sessao_zero, health, rolagens, tesouro, enciclopedia, lendas, faccao_notas, faccoes_atlas, bestiario_fotos, rumores, encontros, pedidos_rolagem
 from auth import confere_senha, criar_token, hash_senha, exigir_mestre, MESTRE, usuario_atual, usuario_opcional, dono_ou_mestre, dono_da_lista, checar_campanha
-from servicos import ocultar_cofre
+from servicos import ocultar_cofre, texto_handout
 from core import _campanha_ctx, CAMPANHA_PADRAO, UUID_RE
 from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
@@ -1787,6 +1787,9 @@ async def get_gallery(campaign_id: str = "", user: Optional[dict] = Depends(usua
         if not user or user.get("role") != "mestre":
             dados = [i for i in dados if i.get("revealed")]
             dados = ocultar_cofre(dados, set())
+        for item in dados:
+            if item.get("type") == "handout":
+                item["text_content"] = texto_handout(item.get("text_content"))
         return {"success": True, "data": dados}
     except Exception as e:
         raise HTTPException(500, f"Erro ao buscar galeria: {str(e)}")
@@ -2809,15 +2812,7 @@ def gerar_handout(req: HandoutRequest):   # def: as chamadas ao Supabase e ao Ge
     Responda APENAS com o texto do documento, sem explicações externas.
     """
     try:
-        conteudo = gerar_texto_com_gemini(prompt).strip()
-
-        if conteudo.startswith('"') and conteudo.endswith('"'):
-            try:
-                conteudo = json.loads(conteudo)
-            except Exception:
-                conteudo = conteudo.strip('"')
-        conteudo = conteudo.replace("\\n", "\n")
-
+        conteudo = texto_handout(gerar_texto_com_gemini(prompt, json_mode=False))
         result = supabase.table("gallery").insert({
             "campaign_id": req.campaign_id,
             "name": f"{tipo.capitalize()} - {descricao[:40]}",

@@ -4,6 +4,7 @@ from utils import estado_por_pontos, delta_do_evento, MAXIMO, converter_dia, for
 import re
 import unicodedata
 from datetime import datetime
+import json
 
 def ajustar_reputacao(tipo: str, entidade_id: str, delta: int, motivo: str, origem: str = "manual") -> dict:
     tabela, coluna = ("factions", "reputation_score") if tipo == "faction" else ("npcs", "relation_score")
@@ -56,6 +57,26 @@ def normalizar_resposta(texto: str) -> str:
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()
     return re.sub(r"[^a-z0-9]+", "", t)
 
+def texto_handout(valor):
+    if not isinstance(valor, str):
+        return valor
+
+    texto = valor.strip()
+    if texto.startswith("```") and texto.endswith("```"):
+        _, separador, corpo = texto.partition("\n")
+        if separador:
+            texto = corpo[:-3].strip()
+
+    try:
+        dados = json.loads(texto, strict=False)
+    except json.JSONDecodeError:
+        return texto
+
+    if isinstance(dados, dict) and isinstance(dados.get("content"), str):
+        return dados["content"].strip()
+    if isinstance(dados, str):
+        return dados.strip()
+    return texto
 
 def ocultar_cofre(handouts: list, abertos_ids: set) -> list:
     saida = []
@@ -66,6 +87,8 @@ def ocultar_cofre(handouts: list, abertos_ids: set) -> list:
             h["bloqueado"] = True
             h["text_content"] = None
             h["url"] = None
+        elif h.get("type") == "handout":
+            h["text_content"] = texto_handout(h.get("text_content"))
         saida.append(h)
     return saida
 

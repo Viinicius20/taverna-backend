@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import exigir_mestre, usuario_atual, hash_senha, confere_senha
 from core import supabase
-from servicos import normalizar_resposta
+from servicos import normalizar_resposta,texto_handout
 
 router = APIRouter(tags=["cofre"])
 
@@ -56,13 +56,13 @@ def abrir_handout(handout_id: str, body: AbrirReq, user: dict = Depends(usuario_
         raise HTTPException(404, "Documento não encontrado")
     h = achado[0]
 
-    # só abre quem já recebeu o documento (ou ele foi revelado para todos)
     recebeu = h.get("revealed") or supabase.table("handout_recipients").select("handout_id") \
         .eq("handout_id", handout_id).eq("character_id", body.character_id).limit(1).execute().data
     if not recebeu:
         raise HTTPException(404, "Documento não encontrado")
 
     publico = {k: v for k, v in h.items() if k != "cofre_hashes"}
+    publico["text_content"] = texto_handout(publico.get("text_content"))
     hashes = h.get("cofre_hashes") or []
     if not hashes:
         return {"success": True, "data": publico}
