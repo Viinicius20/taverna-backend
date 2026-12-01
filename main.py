@@ -551,6 +551,11 @@ def level_up(request: Request, req: LevelUpRequest):
         ficha_atualizada["level"] = req.nivel_alvo
         ficha_atualizada["total_level"] = req.nivel_alvo
 
+        if isinstance(ficha.get("classes"), list) and ficha["classes"]:
+            ficha_nova["classes"] = ficha["classes"]
+
+        ficha_nova["level"] = req.nivel_alvo
+        ficha_nova["total_level"] = req.nivel_alvo
         return {"success": True, "data": ficha_nova}
 
     except HTTPException:
@@ -2940,6 +2945,12 @@ def handouts_do_personagem(character_id: str):
         .eq("type", "handout").eq("revealed", True)
     )
     publicos = ler_supabase(consulta_publicos).data or []
+    consulta_diretos = (
+        supabase.table("handout_recipients")
+        .select("gallery(*)")
+        .eq("character_id", character_id)
+    )
+    diretos = ler_supabase(consulta_diretos).data or []
     for r in diretos:
         g = r.get("gallery")
         if g and g.get("campaign_id") == campanha and g.get("type") == "handout":
