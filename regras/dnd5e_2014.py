@@ -35,3 +35,32 @@ ARQUETIPOS_POR_CLASSE = {
     "Bárbaro": {"nivel": 3, "arquetipos": ["Berserker", "Totem", "Zealot", "Storm Herald", "Magia Selvagem", "Fera Ancestral"]},
     "Barbarian": {"nivel": 3, "arquetipos": ["Berserker", "Totem Warrior", "Zealot", "Storm Herald", "Wild Magic", "Beast"]},
 }
+
+NIVEIS_ASI_PADRAO = (4, 8, 12, 16, 19)
+
+CLASSES_PROGRESSION = {
+    "fighter": ("Guerreiro", (4, 6, 8, 12, 14, 16, 19)),
+    "rogue": ("Ladino", (4, 8, 10, 12, 16, 19)),
+    "monk": ("Monge", NIVEIS_ASI_PADRAO),
+    "wizard": ("Mago", NIVEIS_ASI_PADRAO),
+    "cleric": ("Clérigo", NIVEIS_ASI_PADRAO),
+    "bard": ("Bardo", NIVEIS_ASI_PADRAO),
+    "warlock": ("Bruxo", NIVEIS_ASI_PADRAO),
+    "paladin": ("Paladino", NIVEIS_ASI_PADRAO),
+    "druid": ("Druida", NIVEIS_ASI_PADRAO),
+    "ranger": ("Patrulheiro", NIVEIS_ASI_PADRAO),
+    "sorcerer": ("Feiticeiro", NIVEIS_ASI_PADRAO),
+    "barbarian": ("Bárbaro", NIVEIS_ASI_PADRAO),
+    "artificer": ("Artífice", NIVEIS_ASI_PADRAO),
+}
+
+CLASSE_POR_NOME = {
+    nome.casefold(): chave
+    for chave, (nome_pt, _) in CLASSES_PROGRESSION.items()
+    for nome in (chave, nome_pt)
+}
+
+
+def niveis_asi(classe: str):
+    chave = CLASSE_POR_NOME.get(classe.strip().casefold())
+    return CLASSES_PROGRESSION[chave][1] if chave else NIVEIS_ASI_PADRAO

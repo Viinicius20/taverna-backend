@@ -416,7 +416,7 @@ Itens mágicos: apropriados pro nível {req.nivel_medio}, criativos e únicos.""
 
 @app.post("/level-up", dependencies=[Depends(usuario_atual)])
 @limiter.limit("10/minute")
-async def level_up(request: Request, req: LevelUpRequest):
+def level_up(request: Request, req: LevelUpRequest):
     ficha = req.ficha_atual
     nivel_atual = ficha.get("level", 1)
 
@@ -478,7 +478,7 @@ async def level_up(request: Request, req: LevelUpRequest):
     Use "origem": "racial" para features de raça (incluindo traços de subrraças e linhagens como Tabaxi, Tiefling, Dragonborn, etc — 
     ex: Darkvision, Feline Agility, Cat's Claws, Breath Weapon, Fire Resistance, Flight, Innate Spellcasting, Natural Armor, Powerful Build), 
     "antecedente" para features de background, "classe" para o resto.
-    - Se houver Ability Score Improvement neste nível, aplique nos atributos
+    - Preserve os valores dos atributos. O jogador escolhe aumento de atributo ou talento separadamente na ficha.
 
     Campos que DEVEM ser preservados exatamente como estão:
     - name: {ficha.get("name")}
@@ -496,7 +496,32 @@ async def level_up(request: Request, req: LevelUpRequest):
     """
 
     try:
-        ficha_nova = gerar_json_com_gemini(prompt)
+        gerada = gerar_json_com_gemini(prompt)
+        if not isinstance(gerada, dict):
+            raise HTTPException(502, "A IA não devolveu uma ficha válida.")
+
+        ficha_nova = {**ficha, **gerada}
+
+        for campo in ("combat", "skills"):
+            anterior = ficha.get(campo)
+            novo = gerada.get(campo)
+            if isinstance(anterior, dict):
+                ficha_nova[campo] = {
+                    **anterior,
+                    **(novo if isinstance(novo, dict) else {}),
+                }
+
+        ficha_nova["level"] = ficha["level"]
+        for campo in ("classes", "total_level"):
+            if campo in ficha:
+                ficha_nova[campo] = ficha[campo]
+
+        for campo in ("name", "moedas", "inventory", "ataques", "notas_privadas",
+                      "feats", "asi_historico", "_tesouro_revisao", "attributes", "atributos"):
+            if campo in ficha:
+                ficha_nova[campo] = ficha[campo]
+            else:
+                ficha_nova.pop(campo, None)
 
         campos_preservar = [
         "background", "alignment", "background_story", "inventory", "xp", "classes", "name", "race",
@@ -506,8 +531,11 @@ async def level_up(request: Request, req: LevelUpRequest):
             if campo in ficha and (campo not in ficha_nova or not ficha_nova[campo]):
                 ficha_nova[campo] = ficha[campo]
 
-        if isinstance(ficha.get("arquetipos"), dict):
-            ficha_nova["arquetipos"] = {**ficha["arquetipos"], **ficha_nova.get("arquetipos", {})}
+        arquetipos_atuais = ficha.get("arquetipos")
+        ficha_nova["arquetipos"] = (
+            dict(arquetipos_atuais) if isinstance(arquetipos_atuais, dict) else {}
+        )
+        ficha_nova["arquetipo"] = ficha.get("arquetipo")
 
         if req.arquetipo:
             if class_name_alvo:
@@ -516,16 +544,10 @@ async def level_up(request: Request, req: LevelUpRequest):
                 ficha_nova["arquetipos"][class_name_alvo] = req.arquetipo
             else:
                 ficha_nova["arquetipo"] = req.arquetipo
-        for campo in ("moedas", "inventory", "_tesouro_revisao"):
-            if campo in ficha:
-                ficha_nova[campo] = ficha[campo]
-            else:
-                ficha_nova.pop(campo, None)
-        supabase.table("characters").update({
-            "data": ficha_nova,
-            "name": ficha_nova.get("name", ficha.get("name"))
-        }).eq("id", req.character_id).execute()
         return {"success": True, "data": ficha_nova}
+
+    except HTTPException:
+        raise
     except Exception as e:
         if isinstance(e, APIError) and e.code == "PT409":
             raise HTTPException(409, e.message) from e
@@ -2905,11 +2927,12 @@ def handouts_do_personagem(character_id: str):
     )
     if not ler_supabase(consulta).data:
         raise HTTPException(404, "Personagem não encontrado nesta campanha.")
-    publicos = supabase.table("gallery").select("*") \
-        .eq("campaign_id", campanha_atual()).eq("type", "handout").eq("revealed", True).execute().data or []
-    diretos = supabase.table("handout_recipients").select("gallery(*)") \
-        .eq("character_id", character_id).execute().data or []
-    vistos = {h["id"]: h for h in publicos}
+    consulta_publicos = (
+        supabase.table("gallery").select("*")
+        .eq("campaign_id", campanha_atual())
+        .eq("type", "handout").eq("revealed", True)
+    )
+    publicos = ler_supabase(consulta_publicos).data or []
     for r in diretos:
         g = r.get("gallery")
         if g and g.get("campaign_id") == campanha and g.get("type") == "handout":
