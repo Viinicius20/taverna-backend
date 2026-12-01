@@ -544,6 +544,13 @@ def level_up(request: Request, req: LevelUpRequest):
                 ficha_nova["arquetipos"][class_name_alvo] = req.arquetipo
             else:
                 ficha_nova["arquetipo"] = req.arquetipo
+
+        if isinstance(ficha.get("classes"), list) and ficha["classes"]:
+            ficha_atualizada["classes"] = ficha["classes"]
+
+        ficha_atualizada["level"] = req.nivel_alvo
+        ficha_atualizada["total_level"] = req.nivel_alvo
+
         return {"success": True, "data": ficha_nova}
 
     except HTTPException:
