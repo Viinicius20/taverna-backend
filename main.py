@@ -473,11 +473,11 @@ def level_up(request: Request, req: LevelUpRequest):
     - combat.hp: igual ao hp_max novo (full heal no level up)
     - combat.proficiency (ou proficiency_bonus): recalcule pela tabela padrão de D&D 5e
     - combat.saving_throws: recalcule com o novo bônus de proficiência
-    - features: adicione TODAS as novas features/habilidades do nível {req.nivel_alvo}, no formato: 
-    [{{"nome": "Nome da Feature", "origem": "classe"}}, ...]. 
-    Use "origem": "racial" para features de raça (incluindo traços de subrraças e linhagens como Tabaxi, Tiefling, Dragonborn, etc — 
-    ex: Darkvision, Feline Agility, Cat's Claws, Breath Weapon, Fire Resistance, Flight, Innate Spellcasting, Natural Armor, Powerful Build), 
-    "antecedente" para features de background, "classe" para o resto.
+    - features: preserve as habilidades existentes. Adicione apenas as habilidades
+      que a classe escolhida ganha no novo nível dela, conforme o array Classes.
+      Use o nível total para calcular o bônus de proficiência.
+      A escolha de atributo ou talento (ASI) é feita pela ficha após salvar.
+      Não inclua ASI como habilidade nova e não escolha talentos ou atributos.
     - Preserve os valores dos atributos. O jogador escolhe aumento de atributo ou talento separadamente na ficha.
 
     Campos que DEVEM ser preservados exatamente como estão:
@@ -2946,6 +2946,13 @@ def handouts_do_personagem(character_id: str):
         .eq("character_id", character_id)
     )
     diretos = ler_supabase(consulta_diretos).data or []
+
+    vistos = {h["id"]: h for h in publicos}
+    for r in diretos:
+        g = r.get("gallery")
+        if g and g.get("campaign_id") == campanha and g.get("type") == "handout":
+            vistos.setdefault(g["id"], g)
+
     for r in diretos:
         g = r.get("gallery")
         if g and g.get("campaign_id") == campanha and g.get("type") == "handout":
@@ -2955,6 +2962,7 @@ def handouts_do_personagem(character_id: str):
                .eq("character_id", character_id).execute().data or [])}
     lista = ocultar_cofre(lista, abertos)
     ids_abertos = [h["id"] for h in lista if not h.get("bloqueado")]
+
     if ids_abertos:
         consulta = (
             supabase.table("handout_pistas").select("handout_id,tipo,entidade_id")
