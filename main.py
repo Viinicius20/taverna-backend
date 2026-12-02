@@ -97,6 +97,21 @@ COMBATE_PUBLICO = ("hp_max", "hp", "ac", "ca", "initiative", "speed",
 
 CAMPOS_NOTA = {"secret", "notes", "mood", "location", "spellcasting_ability", "spellcasting_dc"}
 
+DADOS_VIDA_5E = {
+    "barbaro": 12, "bárbaro": 12, "barbarian": 12,
+    "guerreiro": 10, "fighter": 10,
+    "paladino": 10, "paladin": 10,
+    "patrulheiro": 10, "caçador": 10, "ranger": 10,
+    "artifice": 8, "artífice": 8, "artificer": 8,
+    "bardo": 8, "bard": 8,
+    "clerigo": 8, "clérigo": 8, "cleric": 8,
+    "druida": 8, "druid": 8,
+    "ladino": 8, "rogue": 8,
+    "monge": 8, "monk": 8,
+    "bruxo": 8, "warlock": 8,
+    "feiticeiro": 6, "sorcerer": 6,
+    "mago": 6, "wizard": 6,
+}
 
 app.state.limiter = limiter
 
@@ -606,7 +621,42 @@ def level_up(request: Request, req: LevelUpRequest):
 
             ficha_nova["features"] = existentes
 
-        return {"success": True, "data": ficha_nova}
+        hp_level_up = None
+        classes = ficha.get("classes") or []
+        nome_classe_hp = class_name_alvo or (
+            classes[0].get("name") if len(classes) == 1 else ficha.get("class")
+        )
+        dado = DADOS_VIDA_5E.get(str(nome_classe_hp or "").strip().casefold())
+
+        combate_atual = ficha.get("combat") or {}
+        atributos = ficha.get("atributos") or ficha.get("attributes") or {}
+        hp_max_atual = combate_atual.get("hp_max")
+        constituicao = atributos.get("con")
+
+        if dado and hp_max_atual is not None and constituicao is not None:
+            hp_max_atual = int(hp_max_atual)
+            mod_con = (int(constituicao) - 10) // 2
+            valor_fixo = dado // 2 + 1
+            ganho_fixo = max(1, valor_fixo + mod_con)
+            novo_hp_max = hp_max_atual + ganho_fixo
+
+            ficha_nova["combat"] = {
+                **(ficha_nova.get("combat") or {}),
+                "hp_max": novo_hp_max,
+                "hp": novo_hp_max,
+            }
+            hp_level_up = {
+                "dado": dado,
+                "mod_con": mod_con,
+                "hp_max_anterior": hp_max_atual,
+                "valor_fixo": valor_fixo,
+            }
+
+        return {
+            "success": True,
+            "data": ficha_nova,
+            "hp_level_up": hp_level_up,
+        }
 
     except HTTPException:
         raise
