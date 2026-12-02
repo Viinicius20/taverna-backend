@@ -247,8 +247,9 @@ Trechos do SRD:
         ],
     }
 
-def marcos_de_classe_2024(nome_classe: str, nivel_classe: int) -> list[str]:
-    nome = normalizar_termo_srd(nome_classe)
+def marcos_de_classe_2024(
+    nome_classe: str, nivel_classe: int
+) -> tuple[list[str], bool]:
     classe = {
         "barbaro": "barbarian",
         "bardo": "bard",
@@ -276,18 +277,19 @@ def marcos_de_classe_2024(nome_classe: str, nivel_classe: int) -> list[str]:
     )
 
     if not linhas:
-        return []
+        return [], False
 
     regra = linhas[0].get("mecanica") or {}
     marcos = []
 
     if nivel_classe == regra.get("nivel_subclasse"):
         marcos.append("Escolha de subclasse")
-    if nivel_classe in regra.get("niveis_talento", []):
+    permite_talento = nivel_classe in regra.get("niveis_talento", [])
+    if permite_talento:
         marcos.append("Melhoria de atributo ou outro talento elegível")
     if nivel_classe == regra.get("nivel_dadiva_epica"):
         marcos.append("Dádiva Épica ou outro talento elegível")
     if nivel_classe in regra.get("niveis_habilidade_subclasse", []):
         marcos.append("Habilidade da subclasse")
 
-    return marcos
+    return marcos, permite_talento

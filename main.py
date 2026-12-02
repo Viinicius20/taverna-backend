@@ -533,7 +533,7 @@ def level_up(request: Request, req: LevelUpRequest):
                 ficha_nova[campo] = ficha[campo]
 
         for campo in ("name", "moedas", "inventory", "ataques", "notas_privadas",
-                      "feats", "asi_historico", "_tesouro_revisao", "attributes", "atributos"):
+                      "feats", "asi_historico", "_tesouro_revisao", "attributes", "atributos", "ruleset", "escolhas_level_up"):
             if campo in ficha:
                 ficha_nova[campo] = ficha[campo]
             else:
@@ -653,14 +653,25 @@ def level_up(request: Request, req: LevelUpRequest):
             }
 
         marcos_2024 = []
+        escolha_talento_2024 = None
+
         if str(ficha.get("ruleset") or "2014") == "2024" and nome_classe and nivel_classe:
-            marcos_2024 = compendio.marcos_de_classe_2024(nome_classe, nivel_classe)
+            marcos_2024, permite_talento = compendio.marcos_de_classe_2024(
+                nome_classe, nivel_classe
+            )
+            if permite_talento:
+                escolha_talento_2024 = {
+                    "id": f"2024:{nome_classe}:{nivel_classe}",
+                    "classe": nome_classe,
+                    "nivel": nivel_classe,
+                }
 
         return {
             "success": True,
             "data": ficha_nova,
             "hp_level_up": hp_level_up,
             "marcos_2024": marcos_2024,
+            "escolha_talento_2024": escolha_talento_2024,
         }
 
     except HTTPException:
