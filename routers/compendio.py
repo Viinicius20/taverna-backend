@@ -165,17 +165,21 @@ def perguntar_oraculo(req: PerguntaOraculo):
     )
 
     prompt = f"""
-Responda em português a dúvida sobre D&D {req.edicao}.
-Use apenas os trechos do SRD abaixo como evidência.
-Se os trechos não bastarem, diga o que faltou verificar.
-Cite os números das páginas que sustentam a resposta.
-Responda em texto simples, em até três parágrafos curtos.
+Responda em português à dúvida sobre D&D {req.edicao}.
+
+Regra ou magia selecionada: {assunto}
+Termo usado para localizar a regra no SRD: {termo}
+Pergunta do jogador: {pergunta}
+
+Quando o jogador disser "posso usar" ou se referir à habilidade sem nomeá-la,
+interprete a pergunta como sendo sobre a regra selecionada acima.
+
+Comece pela resposta direta. Explique a condição ou exceção relevante e cite
+apenas a página que sustenta a resposta. Se os trechos não forem suficientes,
+diga qual informação falta. Use texto simples, em até dois parágrafos curtos.
 
 Trechos do SRD:
 {trechos}
-
-Pergunta do jogador:
-{pergunta}
 """
 
     try:
