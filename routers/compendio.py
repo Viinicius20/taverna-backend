@@ -70,3 +70,22 @@ def consultar_compendio(
             "alteracoes": "Resumos adaptados para português e mecânicas estruturadas em JSON.",
         },
     }
+
+@router.get("/srd")
+def consultar_srd(
+    edicao: Literal["2014", "2024"] = "2024",
+    q: str = Query(min_length=2, max_length=80),
+):
+    termo = q.strip()
+    linhas = (
+        supabase.rpc("buscar_paginas_srd", {
+            "p_edicao": edicao,
+            "p_termo": termo,
+        }).execute().data or []
+        if len(termo) >= 2 else []
+    )
+
+    return {
+        "data": linhas,
+        "fonte": FONTES[edicao],
+    }
