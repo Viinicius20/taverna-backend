@@ -149,13 +149,39 @@ def perguntar_oraculo(req: PerguntaOraculo):
     if len(assunto) < 2 or len(pergunta) < 5:
         raise HTTPException(400, "Preencha a regra e a pergunta.")
 
-    termo = resolver_termo_srd(req.edicao, assunto)
-    paginas = supabase.rpc("buscar_paginas_srd", {
-        "p_edicao": req.edicao,
-        "p_termo": termo,
-    }).execute().data or []
+    assuntos = list(dict.fromkeys(
+        parte.strip() for parte in assunto.split("+") if parte.strip()
+    ))
 
-    paginas = paginas[:3]
+    if not 1 <= len(assuntos) <= 3 or any(len(nome) < 2 for nome in assuntos):
+        raise HTTPException(400, "Informe até três regras, separadas pelo sinal +.")
+
+    paginas_por_numero = {}
+    sem_referencia = []
+
+    for nome in assuntos:
+        termo = resolver_termo_srd(req.edicao, nome)
+        encontradas = supabase.rpc("buscar_paginas_srd", {
+            "p_edicao": req.edicao,
+            "p_termo": termo,
+        }).execute().data or []
+
+        if not encontradas:
+            sem_referencia.append(nome)
+            continue
+
+        limite = 3 if len(assuntos) == 1 else 2
+        for pagina in encontradas[:limite]:
+            paginas_por_numero.setdefault(pagina["pagina"], pagina)
+
+    if sem_referencia:
+        faltando = ", ".join(sem_referencia)
+        raise HTTPException(
+            404,
+            f"Sem referência em {req.edicao} para: {faltando}. Confira o nome ou tente em inglês.",
+        )
+
+    paginas = list(paginas_por_numero.values())
     if not paginas:
         raise HTTPException(404, "Nenhuma referência encontrada. Tente o nome em inglês.")
 
@@ -167,12 +193,13 @@ def perguntar_oraculo(req: PerguntaOraculo):
     prompt = f"""
 Responda em português à dúvida sobre D&D {req.edicao}.
 
-Regra ou magia selecionada: {assunto}
-Termo usado para localizar a regra no SRD: {termo}
+Regras ou magias selecionadas: {", ".join(assuntos)}
 Pergunta do jogador: {pergunta}
 
-Quando o jogador disser "posso usar" ou se referir à habilidade sem nomeá-la,
-interprete a pergunta como sendo sobre a regra selecionada acima.
+Interprete "posso usar" como referência às regras selecionadas.
+Se houver duas ou mais, explique como elas interagem. Quando relevante,
+diferencie ativar um efeito, manter um efeito ativo e transferi-lo para outro alvo.
+Cite a página de cada regra que sustenta a resposta.
 
 Comece pela resposta direta. Explique a condição ou exceção relevante e cite
 apenas a página que sustenta a resposta. Se os trechos não forem suficientes,
