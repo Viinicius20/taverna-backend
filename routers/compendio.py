@@ -1,9 +1,9 @@
 import re
 import unicodedata
 from typing import Literal
-
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, Query
-
+from ia import gerar_texto_com_gemini
 from auth import usuario_atual
 from core import supabase
 
@@ -132,4 +132,68 @@ def consultar_srd(
     return {
         "data": linhas,
         "fonte": FONTES[edicao],
+    }
+
+class PerguntaOraculo(BaseModel):
+    edicao: Literal["2014", "2024"]
+    assunto: str = Field(min_length=2, max_length=80)
+    pergunta: str = Field(min_length=5, max_length=500)
+
+
+@router.post("/oraculo")
+def perguntar_oraculo(req: PerguntaOraculo):
+    assunto = req.assunto.strip()
+    pergunta = req.pergunta.strip()
+
+    if len(assunto) < 2 or len(pergunta) < 5:
+        raise HTTPException(400, "Preencha a regra e a pergunta.")
+
+    termo = resolver_termo_srd(req.edicao, assunto)
+    paginas = supabase.rpc("buscar_paginas_srd", {
+        "p_edicao": req.edicao,
+        "p_termo": termo,
+    }).execute().data or []
+
+    paginas = paginas[:3]
+    if not paginas:
+        raise HTTPException(404, "Nenhuma referência encontrada. Tente o nome em inglês.")
+
+    trechos = "\n\n".join(
+        f"[Página {p['pagina']}]\n{p['texto']}"
+        for p in paginas
+    )
+
+    prompt = f"""
+Responda em português a dúvida sobre D&D {req.edicao}.
+Use apenas os trechos do SRD abaixo como evidência.
+Se os trechos não bastarem, diga o que faltou verificar.
+Cite os números das páginas que sustentam a resposta.
+Responda em texto simples, em até três parágrafos curtos.
+
+Trechos do SRD:
+{trechos}
+
+Pergunta do jogador:
+{pergunta}
+"""
+
+    try:
+        resposta = (gerar_texto_com_gemini(prompt) or "").strip()
+    except Exception as erro:
+        raise HTTPException(502, "O Oráculo não conseguiu responder agora.") from erro
+
+    if not resposta:
+        raise HTTPException(502, "O Oráculo devolveu uma resposta vazia.")
+
+    fonte = FONTES[req.edicao]
+    return {
+        "resposta": resposta,
+        "referencias": [
+            {
+                "pagina": p["pagina"],
+                "nome": fonte["nome"],
+                "url": f"{fonte['url'].split('#')[0]}#page={p['pagina']}",
+            }
+            for p in paginas
+        ],
     }
