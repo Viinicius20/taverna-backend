@@ -177,6 +177,37 @@ async def enciclopedia(campaign_id: str, user: dict = Depends(usuario_atual)):
             linhas = supabase.table(tabela).select("*").in_("id", ids).execute().data if ids else []
         saida[chave] = sorted((norm(r) for r in linhas), key=lambda x: (x["nome"] or "").lower())
 
+    itens = saida.get("itens", [])
+    if itens:
+        reliquias = (
+            supabase.table("reliquias")
+            .select(
+                "item_id,historia,ultimo_registro,propriedades,"
+                "historia_revelada,registro_revelado,propriedades_reveladas"
+            )
+            .eq("campaign_id", campaign_id)
+            .in_("item_id", [str(item["id"]) for item in itens])
+            .execute().data or []
+        )
+        por_item = {str(r["item_id"]): r for r in reliquias}
+
+        for item in itens:
+            reliquia = por_item.get(str(item["id"]))
+            if reliquia is None:
+                continue
+
+            reveladas = set(reliquia["propriedades_reveladas"])
+            item["reliquia"] = {
+                "historia": reliquia["historia"] if reliquia["historia_revelada"] else None,
+                "ultimo_registro": (
+                    reliquia["ultimo_registro"] if reliquia["registro_revelado"] else None
+                ),
+                "propriedades": [
+                    texto if i in reveladas else None
+                    for i, texto in enumerate(reliquia["propriedades"])
+                ],
+            }
+
     ALIAS = {"criatura": "monstro"}
     ids_str = {t: {str(i) for i in ids} for t, ids in ids_por_tipo.items()}
     ids_str["monstro"] = {str(m["id"]) for m in saida["monstros"]}

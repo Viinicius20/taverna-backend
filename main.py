@@ -917,7 +917,7 @@ class MagicItemRequest(BaseModel):
     nome_misterioso: str = ""
     identificado: bool = False
     contexto: str = ""
-
+    reliquia: bool = False
 
 @app.get("/session-state/{campaign_id}")
 async def get_session_state(campaign_id: str):
@@ -953,6 +953,38 @@ def produzir_boato(nivel: Optional[str] = None, user: Optional[dict] = None) -> 
     flags_ativas = supabase.table("campaign_flags").select("key, description") \
         .eq("campaign_id", campanha_atual()).eq("value", True).execute().data
 
+    if random.random() < 0.15:
+
+        revelados = (
+            supabase.table("descobertas").select("entidade_id")
+            .eq("campaign_id", campanha).eq("tipo", "item")
+            .is_("personagem_id", "null").execute().data or []
+        )
+        ids = list({str(linha["entidade_id"]) for linha in revelados})
+
+        if ids:
+            reliquias = (
+                supabase.table("reliquias").select("boatos")
+                .eq("campaign_id", campanha).eq("boatos_aprovados", True)
+                .in_("item_id", ids).execute().data or []
+            )
+
+            candidatos_reliquia = [
+                boato
+                for reliquia in reliquias
+                for boato in reliquia["boatos"]
+                if nivel != "falso" or boato["falso"]
+            ]
+
+            if candidatos_reliquia:
+                escolhido = random.choice(candidatos_reliquia)
+                fala = {
+                    "boato": escolhido["texto"],
+                    "fonte": random.choice(NARRADORES),
+                }
+                rumores.guardar_fala(fala, user, local_id)
+                return {"success": True, "data": fala}
+
     try:
         consulta_lendas = (
             supabase.table("lendas")
@@ -964,7 +996,7 @@ def produzir_boato(nivel: Optional[str] = None, user: Optional[dict] = None) -> 
             lenda for lenda in lendas_ativas if (lenda.get("versao_popular") or "").strip()
         ]
     except Exception:
-        lendas = []
+        lendas_ativas = []
 
     candidatos = (
             [f"o evento em andamento \"{e['name']}\" ({e['progress']}%): {e.get('description') or ''}" for e in
@@ -1219,6 +1251,8 @@ async def set_countdown(campaign_id: str, active: bool, duration: int = 60):
 @app.post("/magic-items/homebrew", dependencies=MESTRE)
 async def create_homebrew_item(req: MagicItemRequest):
     rarity_instruction = f'A raridade DEVE ser exatamente "{req.rarity}".' if req.rarity else 'Escolha a raridade adequada ao lore do item.'
+    if req.reliquia and req.rarity.strip().casefold() != "lendário":
+        raise HTTPException(400, "Selecione Lendário para catalogar uma relíquia.")
 
     prompt = f"""Você é um criador de conteúdo D&D 5e expert.
 Crie um item mágico original chamado EXATAMENTE "{req.name}" (não altere o nome).
@@ -1234,6 +1268,18 @@ Retorne APENAS um JSON válido neste formato:
   "mechanics": "Como funciona em jogo. Não use markdown.",
   "requires_attunement": false
 }}"""
+
+    if req.reliquia:
+        prompt += """
+No mesmo objeto JSON, inclua uma chave "reliquia" com:
+- "historia": a história real do item.
+- "ultimo_registro": uma pista sobre o último registro, ou "" se desconhecido.
+- "propriedades": lista de frases sobre propriedades reais, coerentes com mechanics.
+- "boato_verdadeiro": uma fala curta de NPC baseada num fato real da ficha.
+- "boatos_falsos": lista com exatamente 3 falas curtas de NPC, distintas e falsas.
+Faça as quatro falas parecerem igualmente plausíveis. Não rotule as falas.
+"""
+
     try:
         response = client.models.generate_content(
             model='gemini-2.5-flash',
@@ -1245,13 +1291,98 @@ Retorne APENAS um JSON válido neste formato:
         item_data["identificado"] = req.identificado
         if req.nome_misterioso:
             item_data["nome_misterioso"] = req.nome_misterioso
-        result = supabase.table("magic_items").insert(item_data).execute()
-        return {"success": True, "data": item_data}
+        ficha_reliquia = item_data.pop("reliquia", None)
+
+        if not req.reliquia:
+            resultado = supabase.table("magic_items").insert(item_data).execute()
+            return {"success": True, "data": resultado.data[0]}
+
+        if not isinstance(ficha_reliquia, dict):
+            raise HTTPException(502, "A IA não devolveu a ficha da relíquia.")
+
+        historia = ficha_reliquia.get("historia")
+        registro = ficha_reliquia.get("ultimo_registro", "")
+        propriedades = ficha_reliquia.get("propriedades")
+        verdadeiro = ficha_reliquia.get("boato_verdadeiro")
+        falsos = ficha_reliquia.get("boatos_falsos")
+
+        def texto_valido(valor):
+            return isinstance(valor, str) and bool(valor.strip())
+
+        if (
+            not texto_valido(historia)
+            or not isinstance(registro, str)
+            or not isinstance(propriedades, list)
+            or not propriedades
+            or not all(map(texto_valido, propriedades))
+            or not texto_valido(verdadeiro)
+            or not isinstance(falsos, list)
+            or len(falsos) != 3
+            or not all(map(texto_valido, falsos))
+            or len({texto.strip().casefold() for texto in [verdadeiro, *falsos]}) != 4
+        ):
+            raise HTTPException(502, "A IA devolveu uma relíquia incompleta. Tente gerar novamente.")
+
+        item_data["name"] = req.name.strip()
+        item_data["rarity"] = "Lendário"
+
+        resultado = supabase.rpc("criar_item_reliquia", {
+            "p_item": item_data,
+            "p_campanha": campanha_atual(),
+            "p_reliquia": {
+                "historia": historia.strip(),
+                "ultimo_registro": registro.strip(),
+                "propriedades": [texto.strip() for texto in propriedades],
+                "boatos": [
+                    {"texto": verdadeiro.strip(), "falso": False},
+                    *[{"texto": texto.strip(), "falso": True} for texto in falsos],
+                ],
+            },
+        }).execute()
+        return {"success": True, "data": resultado.data}
     except json.JSONDecodeError:
         raise HTTPException(400, {"error": "IA não retornou JSON válido"})
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"ERRO MAGIC ITEM: {e}")
         raise HTTPException(500, {"error": f"Erro ao criar item: {str(e)}"})
+
+class RevisaoRelíquia(BaseModel):
+    historia_revelada: bool
+    registro_revelado: bool
+    propriedades_reveladas: list[int]
+    boatos_aprovados: bool
+
+
+@app.get("/magic-items/{item_id}/reliquia", dependencies=MESTRE)
+def consultar_reliquia(item_id: str):
+    linhas = (
+        supabase.table("reliquias").select("*")
+        .eq("campaign_id", campanha_atual())
+        .eq("item_id", item_id).limit(1).execute().data or []
+    )
+    return {"data": linhas[0] if linhas else None}
+
+
+@app.patch("/magic-items/{item_id}/reliquia", dependencies=MESTRE)
+def revisar_reliquia(item_id: str, req: RevisaoRelíquia):
+    atual = consultar_reliquia(item_id)["data"]
+    if atual is None:
+        raise HTTPException(404, "Relíquia não encontrada.")
+
+    indices = sorted(set(req.propriedades_reveladas))
+    if any(i < 0 or i >= len(atual["propriedades"]) for i in indices):
+        raise HTTPException(400, "Propriedade inválida.")
+
+    dados = req.dict()
+    dados["propriedades_reveladas"] = indices
+
+    supabase.table("reliquias").update(dados).eq(
+        "campaign_id", campanha_atual()
+    ).eq("item_id", item_id).execute()
+
+    return {"data": {**atual, **dados}}
 
 class RulesRequest(BaseModel):
     query: str
