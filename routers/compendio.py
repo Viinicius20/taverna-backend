@@ -246,3 +246,48 @@ Trechos do SRD:
             for p in paginas
         ],
     }
+
+def marcos_de_classe_2024(nome_classe: str, nivel_classe: int) -> list[str]:
+    nome = normalizar_termo_srd(nome_classe)
+    classe = {
+        "barbaro": "barbarian",
+        "bardo": "bard",
+        "clerigo": "cleric",
+        "druida": "druid",
+        "guerreiro": "fighter",
+        "monge": "monk",
+        "paladino": "paladin",
+        "patrulheiro": "ranger",
+        "cacador": "ranger",
+        "ladino": "rogue",
+        "feiticeiro": "sorcerer",
+        "bruxo": "warlock",
+        "mago": "wizard",
+    }.get(nome, nome)
+
+    linhas = (
+        supabase.table("compendio_regras")
+        .select("mecanica")
+        .eq("edicao", "2024")
+        .eq("categoria", "classe")
+        .eq("slug", classe)
+        .limit(1)
+        .execute().data or []
+    )
+
+    if not linhas:
+        return []
+
+    regra = linhas[0].get("mecanica") or {}
+    marcos = []
+
+    if nivel_classe == regra.get("nivel_subclasse"):
+        marcos.append("Escolha de subclasse")
+    if nivel_classe in regra.get("niveis_talento", []):
+        marcos.append("Melhoria de atributo ou outro talento elegível")
+    if nivel_classe == regra.get("nivel_dadiva_epica"):
+        marcos.append("Dádiva Épica ou outro talento elegível")
+    if nivel_classe in regra.get("niveis_habilidade_subclasse", []):
+        marcos.append("Habilidade da subclasse")
+
+    return marcos

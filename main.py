@@ -652,10 +652,15 @@ def level_up(request: Request, req: LevelUpRequest):
                 "valor_fixo": valor_fixo,
             }
 
+        marcos_2024 = []
+        if str(ficha.get("ruleset") or "2014") == "2024" and nome_classe and nivel_classe:
+            marcos_2024 = compendio.marcos_de_classe_2024(nome_classe, nivel_classe)
+
         return {
             "success": True,
             "data": ficha_nova,
             "hp_level_up": hp_level_up,
+            "marcos_2024": marcos_2024,
         }
 
     except HTTPException:
