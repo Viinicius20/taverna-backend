@@ -71,12 +71,56 @@ def consultar_compendio(
         },
     }
 
+def normalizar_termo_srd(texto: str) -> str:
+    texto = unicodedata.normalize("NFKD", texto.casefold())
+    texto = texto.encode("ascii", "ignore").decode("ascii")
+    return " ".join(re.findall(r"[a-z0-9]+", texto))
+
+
+def resolver_termo_srd(edicao: str, termo: str) -> str:
+    # Preserva frases com aspas e operadores digitados na busca oficial.
+    if any(sinal in termo for sinal in ('"', '-', ':')) or re.search(
+        r"\bor\b", termo, re.IGNORECASE
+    ):
+        return termo
+
+    chave = normalizar_termo_srd(termo)
+    if len(chave) < 3:
+        return termo
+
+    cartoes = (
+        supabase.table("compendio_regras")
+        .select("nome,nome_original")
+        .eq("edicao", edicao)
+        .ilike("busca", f"%{chave}%")
+        .limit(50)
+        .execute().data or []
+    )
+
+    exatos = set()
+    prefixos = set()
+
+    for cartao in cartoes:
+        nome_pt = normalizar_termo_srd(cartao["nome"])
+        nome_en = cartao["nome_original"].strip()
+        if nome_pt == chave:
+            exatos.add(nome_en)
+        elif nome_pt.startswith(f"{chave} "):
+            prefixos.add(nome_en)
+
+    candidatos = exatos or prefixos
+    if len(candidatos) == 1:
+        nome_en = next(iter(candidatos)).replace('"', '')
+        return f'"{nome_en}"'
+
+    return termo
+
 @router.get("/srd")
 def consultar_srd(
     edicao: Literal["2014", "2024"] = "2024",
     q: str = Query(min_length=2, max_length=80),
 ):
-    termo = q.strip()
+    termo = resolver_termo_srd(edicao, q.strip())
     linhas = (
         supabase.rpc("buscar_paginas_srd", {
             "p_edicao": edicao,
