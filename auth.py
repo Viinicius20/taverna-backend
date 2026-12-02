@@ -4,7 +4,7 @@ import bcrypt
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException, Request
-from core import supabase
+from core import ler_supabase, supabase
 from httpx import ReadError
 
 load_dotenv()
