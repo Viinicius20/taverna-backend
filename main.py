@@ -349,7 +349,7 @@ async def create_character(
                     "resolvida": False,
                 }]
 
-                if chave_especie in {"humano", "human"}:
+                if chave_especie in {"humano", "human", "humano 2024", "human 2024"}:
                     escolhas.append({
                         "id": "2024:origem:humano",
                         "rotulo": "Origem · Humano",
