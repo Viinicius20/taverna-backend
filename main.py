@@ -552,6 +552,60 @@ def level_up(request: Request, req: LevelUpRequest):
         ficha_nova["level"] = req.nivel_alvo
         ficha_nova["total_level"] = req.nivel_alvo
 
+        classes = ficha.get("classes") or []
+        nome_classe = class_name_alvo or (
+            classes[0].get("name") if len(classes) == 1 else ficha.get("class")
+        )
+        nome_classe = str(nome_classe or "").strip().casefold()
+        eh_monge = nome_classe in {"monge", "monk"}
+        edicao = str(ficha.get("ruleset") or "2014")
+
+        nivel_classe = next(
+            (
+                int(c["level"])
+                for c in classes
+                if str(c.get("name") or "").strip().casefold() == nome_classe
+            ),
+            req.nivel_alvo if not classes else None,
+        )
+
+        if edicao == "2014" and eh_monge and nivel_classe == 5:
+            oficiais = (
+                supabase.table("compendio_regras")
+                .select("slug,nome,nome_original,descricao")
+                .eq("edicao", "2014")
+                .eq("classe", "monk")
+                .eq("categoria", "habilidade")
+                .eq("nivel_classe", 5)
+                .execute().data or []
+            )
+
+            slugs = {r["slug"] for r in oficiais}
+            if not {"monk-extra-attack", "stunning-strike"} <= slugs:
+                raise HTTPException(503, "A progressão de Monge 5 está incompleta no Compêndio.")
+
+            existentes = list(ficha.get("features") or [])
+            nomes_existentes = {
+                str((f.get("nome") or f.get("name")) if isinstance(f, dict) else f)
+                .strip().casefold()
+                for f in existentes
+            }
+
+            for regra in oficiais:
+                nomes_regra = {
+                    regra["nome"].strip().casefold(),
+                    regra["nome_original"].strip().casefold(),
+                }
+                if nomes_regra.isdisjoint(nomes_existentes):
+                    existentes.append({
+                        "nome": regra["nome"],
+                        "descricao": regra["descricao"],
+                        "origem": "classe",
+                    })
+                    nomes_existentes.update(nomes_regra)
+
+            ficha_nova["features"] = existentes
+
         return {"success": True, "data": ficha_nova}
 
     except HTTPException:
