@@ -1,5 +1,6 @@
 import re
 import unicodedata
+import json
 from typing import Literal
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, Query
@@ -178,12 +179,29 @@ Pergunta do jogador:
 """
 
     try:
-        resposta = (gerar_texto_com_gemini(prompt) or "").strip()
+        resposta = gerar_texto_com_gemini(prompt)
     except Exception as erro:
         raise HTTPException(502, "O Oráculo não conseguiu responder agora.") from erro
 
-    if not resposta:
+    if isinstance(resposta, str):
+        resposta = resposta.strip()
+        if resposta.startswith("```") and resposta.endswith("```"):
+            _, _, resposta = resposta.partition("\n")
+            resposta = resposta.removesuffix("```").strip()
+
+        if resposta.startswith("{"):
+            try:
+                resposta = json.loads(resposta)
+            except json.JSONDecodeError as erro:
+                raise HTTPException(502, "O Oráculo devolveu uma resposta inválida.") from erro
+
+    if isinstance(resposta, dict):
+        resposta = resposta.get("resposta")
+
+    if not isinstance(resposta, str) or not resposta.strip():
         raise HTTPException(502, "O Oráculo devolveu uma resposta vazia.")
+
+    resposta = resposta.strip()
 
     fonte = FONTES[req.edicao]
     return {
