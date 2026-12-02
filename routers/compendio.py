@@ -3,7 +3,7 @@ import unicodedata
 import json
 from typing import Literal
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from ia import gerar_texto_com_gemini
 from auth import usuario_atual
 from core import supabase
