@@ -250,6 +250,8 @@ Trechos do SRD:
 def marcos_de_classe_2024(
     nome_classe: str, nivel_classe: int
 ) -> tuple[list[str], bool]:
+    nome = normalizar_termo_srd(nome_classe)
+
     classe = {
         "barbaro": "barbarian",
         "bardo": "bard",
