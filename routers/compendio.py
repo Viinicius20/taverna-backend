@@ -1,0 +1,63 @@
+import re
+import unicodedata
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from auth import usuario_atual
+from core import supabase
+
+router = APIRouter(
+    prefix="/compendio",
+    dependencies=[Depends(usuario_atual)],
+)
+
+FONTES = {
+    "2014": {
+        "nome": "SRD 5.1",
+        "url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf",
+    },
+    "2024": {
+        "nome": "SRD 5.2.1",
+        "url": "https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf",
+    },
+}
+
+
+@router.get("")
+def consultar_compendio(
+    edicao: Literal["2014", "2024"] = "2024",
+    q: str = Query(default="", max_length=80),
+    categoria: str | None = Query(default=None, max_length=30),
+    slug: str | None = Query(default=None, max_length=80),
+    limite: int = Query(default=30, ge=1, le=100),
+):
+    termo = unicodedata.normalize("NFKD", q.casefold())
+    termo = termo.encode("ascii", "ignore").decode("ascii")
+    termo = re.sub(r"[^a-z0-9 -]+", " ", termo)
+    termo = " ".join(termo.split())
+
+    consulta = supabase.table("compendio_regras").select(
+        "edicao,slug,nome,nome_original,categoria,classe,nivel_classe,"
+        "secao_fonte,descricao,mecanica"
+    ).eq("edicao", edicao)
+
+    if categoria:
+        consulta = consulta.eq("categoria", categoria)
+    if slug:
+        consulta = consulta.eq("slug", slug)
+    if termo:
+        consulta = consulta.ilike("busca", f"%{termo}%")
+
+    linhas = consulta.order("nome").order("slug").limit(limite).execute().data or []
+
+    return {
+        "data": linhas,
+        "fonte": {
+            **FONTES[edicao],
+            "autor": "Wizards of the Coast LLC",
+            "licenca": "CC BY 4.0",
+            "licenca_url": "https://creativecommons.org/licenses/by/4.0/legalcode",
+            "alteracoes": "Resumos adaptados para português e mecânicas estruturadas em JSON.",
+        },
+    }
