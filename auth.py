@@ -5,7 +5,7 @@ import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException, Request
 from core import supabase
-
+from httpx import ReadError
 
 load_dotenv()
 
@@ -60,10 +60,20 @@ def usuario_opcional(authorization: str = Header(None)):
         return None
 
 def dono_ou_mestre(character_id: str, user: dict = Depends(usuario_atual)) -> dict:
-    """Mestre passa sempre. Jogador só mexe no personagem que é dele."""
     if user.get("role") == "mestre":
         return user
-    r = supabase.table("characters").select("user_id").eq("id", character_id).limit(1).execute().data
+    consulta = (
+        supabase.table("characters")
+        .select("user_id")
+        .eq("id", character_id)
+        .limit(1)
+    )
+    try:
+        r = ler_supabase(consulta).data or []
+    except ReadError as erro:
+        raise HTTPException(
+            503, "Não foi possível verificar o dono da ficha agora. Tente novamente."
+        ) from erro
     if not r or r[0].get("user_id") != user.get("sub"):
         raise HTTPException(403, "Este personagem não é seu")
     return user

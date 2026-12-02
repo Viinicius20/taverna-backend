@@ -17,7 +17,7 @@ from google.genai.errors import ServerError, ClientError
 from fastapi import FastAPI, HTTPException, UploadFile, File, Request, Body, Form, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from typing import Optional
+from typing import Optional, Literal
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
@@ -187,6 +187,7 @@ class CreateCharacterRequest(BaseModel):
     campaign_context: str = ""
     user_id: str = ""
     campaign_id: str = ""
+    ruleset: Literal["2014", "2024"] = "2014"
 
 class UpdateCharacterRequest(BaseModel):
     data: dict
@@ -241,6 +242,7 @@ async def create_character(
     Você é um mestre experiente de RPG. Crie uma ficha completa e equilibrada.
 
     Sistema: {req.system}
+    Edição de D&D: {req.ruleset if req.system == "D&D 5e" else "não se aplica"}.
     Descrição do jogador: {req.description}
     Contexto da campanha: {req.campaign_context or 'Nenhum'}
 
@@ -322,6 +324,16 @@ async def create_character(
         if not ficha.get("arquetipo") and ficha.get("subclass"):
             ficha["arquetipo"] = ficha["subclass"]
         ficha.pop("class", None)
+
+        if req.system == "D&D 5e":
+            ficha["ruleset"] = req.ruleset
+
+            if req.ruleset == "2024":
+                ficha["escolhas_level_up"] = [{
+                    "id": "2024:origem",
+                    "rotulo": "Talento de Origem",
+                    "resolvida": False,
+                }]
 
         insert_data = {
             "name": ficha.get("name", "Sem nome"),
