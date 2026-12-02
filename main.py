@@ -232,7 +232,11 @@ class EncerrarSessaoRequest(BaseModel):
 
 @app.post("/create-character", dependencies=[Depends(usuario_atual)])
 @limiter.limit("10/minute")
-async def create_character(request: Request, req: CreateCharacterRequest):
+async def create_character(
+    request: Request,
+    req: CreateCharacterRequest,
+    user: dict = Depends(usuario_atual),
+):
     prompt = f"""
     Você é um mestre experiente de RPG. Crie uma ficha completa e equilibrada.
 
@@ -323,11 +327,9 @@ async def create_character(request: Request, req: CreateCharacterRequest):
             "name": ficha.get("name", "Sem nome"),
             "system": req.system,
             "data": ficha,
+            "user_id": user["sub"],
+            "campaign_id": campanha_atual(),
         }
-        if req.user_id:
-            insert_data["user_id"] = req.user_id
-        if req.campaign_id:
-            insert_data["campaign_id"] = req.campaign_id
 
         response = supabase.table("characters").insert(insert_data).execute()
 
