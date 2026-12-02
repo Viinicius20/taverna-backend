@@ -329,11 +329,35 @@ async def create_character(
             ficha["ruleset"] = req.ruleset
 
             if req.ruleset == "2024":
-                ficha["escolhas_level_up"] = [{
-                    "id": "2024:origem",
-                    "rotulo": "Talento de Origem",
+                antecedente = str(ficha.get("background") or "").strip()
+                especie = str(ficha.get("race") or "").strip()
+                chave_antecedente = compendio.normalizar_termo_srd(antecedente)
+                chave_especie = compendio.normalizar_termo_srd(especie)
+
+                talento_do_antecedente = {
+                    "soldado": "savage-attacker",
+                    "soldier": "savage-attacker",
+                    "criminoso": "alert",
+                    "criminal": "alert",
+                }.get(chave_antecedente)
+
+                escolhas = [{
+                    "id": "2024:origem:antecedente",
+                    "rotulo": f"Origem · {antecedente or 'Antecedente'}",
+                    "categoria": "origem",
+                    "talento_slug": talento_do_antecedente,
                     "resolvida": False,
                 }]
+
+                if chave_especie in {"humano", "human"}:
+                    escolhas.append({
+                        "id": "2024:origem:humano",
+                        "rotulo": "Origem · Humano",
+                        "categoria": "origem",
+                        "resolvida": False,
+                    })
+
+                ficha["escolhas_level_up"] = escolhas
 
         insert_data = {
             "name": ficha.get("name", "Sem nome"),
