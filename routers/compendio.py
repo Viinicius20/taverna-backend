@@ -30,6 +30,9 @@ def consultar_compendio(
     q: str = Query(default="", max_length=80),
     categoria: str | None = Query(default=None, max_length=30),
     slug: str | None = Query(default=None, max_length=80),
+    classe: str | None = Query(default=None, max_length=40),
+    nivel_de: int | None = Query(default=None, ge=0, le=20),
+    nivel_ate: int | None = Query(default=None, ge=1, le=20),
     limite: int = Query(default=30, ge=1, le=100),
 ):
     termo = unicodedata.normalize("NFKD", q.casefold())
@@ -48,6 +51,12 @@ def consultar_compendio(
         consulta = consulta.eq("slug", slug)
     if termo:
         consulta = consulta.ilike("busca", f"%{termo}%")
+    if classe:
+        consulta = consulta.eq("classe", classe.strip().lower())
+    if nivel_de is not None:
+        consulta = consulta.gt("nivel_classe", nivel_de)
+    if nivel_ate is not None:
+        consulta = consulta.lte("nivel_classe", nivel_ate)
 
     linhas = consulta.order("nome").order("slug").limit(limite).execute().data or []
 
