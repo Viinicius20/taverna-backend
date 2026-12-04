@@ -44,7 +44,7 @@ def consultar_compendio(
 
     consulta = supabase.table("compendio_regras").select(
         "edicao,slug,nome,nome_original,categoria,classe,nivel_classe,"
-        "secao_fonte,descricao,mecanica"
+        "secao_fonte,descricao,mecanica,fonte_livro"
     ).eq("edicao", edicao)
 
     if categoria:
