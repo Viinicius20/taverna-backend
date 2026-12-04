@@ -35,6 +35,7 @@ def consultar_compendio(
     nivel_de: int | None = Query(default=None, ge=0, le=20),
     nivel_ate: int | None = Query(default=None, ge=1, le=20),
     limite: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     termo = unicodedata.normalize("NFKD", q.casefold())
     termo = termo.encode("ascii", "ignore").decode("ascii")
@@ -59,7 +60,15 @@ def consultar_compendio(
     if nivel_ate is not None:
         consulta = consulta.lte("nivel_classe", nivel_ate)
 
-    linhas = consulta.order("nome").order("slug").limit(limite).execute().data or []
+    linhas = (
+            consulta
+            .order("nome")
+            .order("slug")
+            .range(offset, offset + limite - 1)
+            .execute()
+            .data
+            or []
+    )
 
     return {
         "data": linhas,
@@ -79,7 +88,6 @@ def normalizar_termo_srd(texto: str) -> str:
 
 
 def resolver_termo_srd(edicao: str, termo: str) -> str:
-    # Preserva frases com aspas e operadores digitados na busca oficial.
     if any(sinal in termo for sinal in ('"', '-', ':')) or re.search(
         r"\bor\b", termo, re.IGNORECASE
     ):
