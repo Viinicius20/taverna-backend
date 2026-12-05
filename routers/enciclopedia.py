@@ -227,6 +227,25 @@ async def enciclopedia(campaign_id: str, user: dict = Depends(usuario_atual)):
     saida["paginas"] = sorted(visiveis, key=lambda p: (p.get("titulo") or "").lower())
     return {"success": True, "data": saida}
 
+@router.get("/simulacao-combate/adversarios/{monstro_id}")
+async def adversario_simulacao(
+    monstro_id: str,
+    _user: dict = Depends(usuario_atual),
+):
+    linhas = (
+        supabase.table("bestiary")
+        .select("id,name,ac,hp,speed,attributes,skills,senses,actions")
+        .eq("id", monstro_id)
+        .eq("discovered", True)
+        .limit(1)
+        .execute()
+        .data or []
+    )
+
+    if not linhas:
+        raise HTTPException(status_code=404, detail="Adversário não encontrado.")
+
+    return {"data": linhas[0]}
 
 # ---------- atlas ----------
 
