@@ -234,7 +234,7 @@ async def adversario_simulacao(
 ):
     linhas = (
         supabase.table("bestiary")
-        .select("id,name,ac,hp,speed,attributes,skills,senses,actions")
+        .select("id,name,ac,hp,speed,attributes,skills,senses,actions,saving_throws")
         .eq("id", monstro_id)
         .eq("discovered", True)
         .limit(1)
