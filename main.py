@@ -684,6 +684,35 @@ def level_up(request: Request, req: LevelUpRequest):
 
             ficha_nova["features"] = existentes
 
+        classes_do_personagem = ficha_nova.get("classes") or []
+        niveis = {
+            str(classe.get("name") or "").strip().casefold(): int(classe.get("level") or 0)
+            for classe in classes_do_personagem
+        }
+
+        classes_do_grypsi = {"monge", "monk", "guerreiro", "fighter"}
+
+        if niveis and set(niveis) <= classes_do_grypsi:
+            bloqueadas = set()
+            nivel_monge = max(niveis.get("monge", 0), niveis.get("monk", 0))
+
+            if max(niveis.values()) < 5:
+                bloqueadas.update({"ataque extra", "extra attack"})
+
+            if nivel_monge < 5:
+                bloqueadas.update({"golpe atordoante", "stunning strike"})
+
+            def nome_habilidade(feature):
+                if isinstance(feature, dict):
+                    feature = feature.get("nome") or feature.get("name")
+                return str(feature or "").strip().casefold()
+
+            ficha_nova["features"] = [
+                feature
+                for feature in ficha_nova.get("features") or []
+                if nome_habilidade(feature) not in bloqueadas
+            ]
+
         hp_level_up = None
         classes = ficha.get("classes") or []
         nome_classe_hp = class_name_alvo or (
