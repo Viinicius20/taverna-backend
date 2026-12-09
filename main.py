@@ -359,6 +359,31 @@ async def create_character(
 
                 ficha["escolhas_level_up"] = escolhas
 
+        raca = str(ficha.get("race") or "").strip().casefold()
+
+        if req.system == "D&D 5e" and raca == "tabaxi das neves":
+            tracos_tabaxi = {
+                "cat's claws": "Cat's Claws",
+                "darkvision": "Darkvision",
+                "feline agility": "Feline Agility",
+                "cat's talent": "Cat's Talent",
+            }
+            features = []
+
+            for feature in ficha.get("features") or []:
+                nome = feature.get("nome", "") if isinstance(feature, dict) else feature
+                chave = str(nome).strip().casefold().replace("’", "'")
+
+                if chave in tracos_tabaxi:
+                    continue
+                features.append(feature)
+
+            features.extend(
+                {"nome": nome, "origem": "racial"}
+                for nome in tracos_tabaxi.values()
+            )
+            ficha["features"] = features
+
         insert_data = {
             "name": ficha.get("name", "Sem nome"),
             "system": req.system,
