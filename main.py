@@ -258,7 +258,7 @@ def nome_base_habilidade(valor):
     )
 
 
-def incluir_habilidades_base_do_compendio(ficha):
+def incluir_habilidades_base_do_compendio(ficha, features_anteriores=()):
     edicao = str(ficha.get("ruleset") or "2014")
     if edicao not in {"2014", "2024"}:
         return
@@ -291,13 +291,55 @@ def incluir_habilidades_base_do_compendio(ficha):
         .eq("categoria", "habilidade")
         .in_("classe", list(niveis))
         .gte("nivel_classe", 1)
-        .lte("nivel_classe", max(niveis.values()))
         .order("nivel_classe")
         .order("slug")
         .execute().data or []
     )
 
-    existentes = list(ficha.get("features") or [])
+    def identificar(feature):
+        if isinstance(feature, dict):
+            return (
+                feature.get("slug"),
+                nome_base_habilidade(feature.get("nome") or feature.get("name")),
+            )
+        return None, nome_base_habilidade(feature)
+
+    def nomes_da_regra(regra):
+        return {
+            nome_base_habilidade(regra.get("nome")),
+            nome_base_habilidade(regra.get("nome_original")),
+        } - {""}
+
+    liberadas = [
+        regra for regra in regras
+        if regra["nivel_classe"] <= niveis[regra["classe"]]
+    ]
+    futuras = [
+        regra for regra in regras
+        if regra["nivel_classe"] > niveis[regra["classe"]]
+    ]
+
+    slugs_liberados = {regra["slug"] for regra in liberadas}
+    slugs_futuros = {regra["slug"] for regra in futuras} - slugs_liberados
+    nomes_liberados = set().union(*(nomes_da_regra(r) for r in liberadas))
+    nomes_futuros = set().union(*(nomes_da_regra(r) for r in futuras)) - nomes_liberados
+
+    # Estes nomes também podem vir de outras fontes, como subclasses.
+    nomes_futuros -= {"extra attack", "ataque extra", "expertise", "especializacao"}
+
+    anteriores = {identificar(feature) for feature in features_anteriores}
+    existentes = []
+
+    for feature in ficha.get("features") or []:
+        slug, nome = identificar(feature)
+        origem = feature.get("origem") if isinstance(feature, dict) else None
+        era_salva = (slug, nome) in anteriores or (None, nome) in anteriores
+
+        if not era_salva and origem in (None, "classe"):
+            if slug in slugs_futuros or (not slug and nome in nomes_futuros):
+                continue
+
+        existentes.append(feature)
     nomes = set()
     slugs = set()
 
@@ -827,7 +869,10 @@ def level_up(request: Request, req: LevelUpRequest):
             ]
 
         if req.system == "D&D 5e":
-            incluir_habilidades_base_do_compendio(ficha_nova)
+            incluir_habilidades_base_do_compendio(
+                ficha_nova,
+                features_anteriores=ficha.get("features") or [],
+            )
 
         hp_level_up = None
         classes = ficha.get("classes") or []
