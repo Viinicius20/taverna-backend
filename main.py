@@ -231,6 +231,116 @@ class EncerrarSessaoRequest(BaseModel):
 
 # ===================== ENDPOINTS =====================
 
+CLASSES_COMPENDIO = {
+    "artifice": "artificer",
+    "barbaro": "barbarian",
+    "bardo": "bard",
+    "clerigo": "cleric",
+    "druida": "druid",
+    "guerreiro": "fighter",
+    "monge": "monk",
+    "paladino": "paladin",
+    "patrulheiro": "ranger",
+    "cacador": "ranger",
+    "ladino": "rogue",
+    "feiticeiro": "sorcerer",
+    "bruxo": "warlock",
+    "mago": "wizard",
+}
+
+
+def nome_base_habilidade(valor):
+    texto = str(valor or "").replace("**", "").lstrip("- \t")
+    texto = texto.split(":", 1)[0].split("(", 1)[0].strip().casefold()
+    return "".join(
+        letra for letra in unicodedata.normalize("NFKD", texto)
+        if not unicodedata.combining(letra)
+    )
+
+
+def incluir_habilidades_base_do_compendio(ficha):
+    edicao = str(ficha.get("ruleset") or "2014")
+    if edicao not in {"2014", "2024"}:
+        return
+
+    classes = ficha.get("classes") or [{
+        "name": ficha.get("class"),
+        "level": ficha.get("total_level") or ficha.get("level"),
+    }]
+    niveis = {}
+
+    for classe in classes:
+        if not isinstance(classe, dict):
+            continue
+        nome = nome_base_habilidade(classe.get("name"))
+        chave = CLASSES_COMPENDIO.get(nome, nome)
+        try:
+            nivel = int(classe.get("level") or 0)
+        except (TypeError, ValueError):
+            continue
+        if chave and 1 <= nivel <= 20:
+            niveis[chave] = nivel
+
+    if not niveis:
+        return
+
+    regras = (
+        supabase.table("compendio_regras")
+        .select("slug,nome,nome_original,classe,nivel_classe")
+        .eq("edicao", edicao)
+        .eq("categoria", "habilidade")
+        .in_("classe", list(niveis))
+        .gte("nivel_classe", 1)
+        .lte("nivel_classe", max(niveis.values()))
+        .order("nivel_classe")
+        .order("slug")
+        .execute().data or []
+    )
+
+    existentes = list(ficha.get("features") or [])
+    nomes = set()
+    slugs = set()
+
+    for feature in existentes:
+        if isinstance(feature, dict):
+            slugs.add(feature.get("slug"))
+            feature = feature.get("nome") or feature.get("name")
+        nomes.add(nome_base_habilidade(feature))
+
+    aliases = {
+        "fighter-second-wind": {"segundo solego", "retomar o folego"},
+        "bard-jack-of-all-trades": {"pau para toda obra"},
+    }
+
+    for regra in regras:
+        if regra["nivel_classe"] > niveis[regra["classe"]]:
+            continue
+
+        slug = regra["slug"]
+        nome_original = nome_base_habilidade(regra.get("nome_original"))
+
+        if nome_original in {"fighting style", "weapon mastery"}:
+            continue
+
+        nomes_regra = {
+            nome_base_habilidade(regra["nome"]),
+            nome_original,
+        } | aliases.get(slug, set())
+        nomes_regra.discard("")
+
+        if slug in slugs or nomes_regra & nomes:
+            continue
+
+        existentes.append({
+            "nome": regra.get("nome_original") or regra["nome"],
+            "slug": slug,
+            "origem": "classe",
+        })
+        slugs.add(slug)
+        nomes.update(nomes_regra)
+
+    ficha["features"] = existentes
+
 @app.post("/create-character", dependencies=[Depends(usuario_atual)])
 @limiter.limit("10/minute")
 async def create_character(
@@ -383,6 +493,9 @@ async def create_character(
                 for nome in tracos_tabaxi.values()
             )
             ficha["features"] = features
+
+        if req.system == "D&D 5e":
+            incluir_habilidades_base_do_compendio(ficha)
 
         insert_data = {
             "name": ficha.get("name", "Sem nome"),
@@ -712,6 +825,9 @@ def level_up(request: Request, req: LevelUpRequest):
                 for feature in ficha_nova.get("features") or []
                 if nome_habilidade(feature) not in bloqueadas
             ]
+
+        if req.system == "D&D 5e":
+            incluir_habilidades_base_do_compendio(ficha_nova)
 
         hp_level_up = None
         classes = ficha.get("classes") or []
