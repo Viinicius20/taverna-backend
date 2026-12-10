@@ -33,6 +33,7 @@ def consultar_compendio(
     slug: str | None = Query(default=None, max_length=80),
     classe: str | None = Query(default=None, max_length=40),
     nivel_de: int | None = Query(default=None, ge=0, le=20),
+    nivel_minimo: int | None = Query(default=None, ge=1, le=20),
     nivel_ate: int | None = Query(default=None, ge=1, le=20),
     limite: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -57,6 +58,8 @@ def consultar_compendio(
         consulta = consulta.eq("classe", classe.strip().lower())
     if nivel_de is not None:
         consulta = consulta.gt("nivel_classe", nivel_de)
+    if nivel_minimo is not None:
+        consulta = consulta.gte("nivel_classe", nivel_minimo)
     if nivel_ate is not None:
         consulta = consulta.lte("nivel_classe", nivel_ate)
 
