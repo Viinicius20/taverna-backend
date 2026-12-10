@@ -381,6 +381,82 @@ def incluir_habilidades_base_do_compendio(ficha, features_anteriores=()):
         slugs.add(slug)
         nomes.update(nomes_regra)
 
+    arquetipos = ficha.get("arquetipos") or {}
+    escolhas_por_classe = {}
+
+    for nome_classe, escolha in arquetipos.items():
+        nome = nome_base_habilidade(nome_classe)
+        chave = CLASSES_COMPENDIO.get(nome, nome)
+        if chave in niveis and escolha:
+            escolhas_por_classe[chave] = nome_base_habilidade(escolha)
+
+    if len(niveis) == 1:
+        chave = next(iter(niveis))
+        escolha = ficha.get("arquetipo") or ficha.get("subclass")
+        if escolha:
+            escolhas_por_classe.setdefault(chave, nome_base_habilidade(escolha))
+
+    if escolhas_por_classe:
+        edicoes = ["2024", "2014"] if edicao == "2024" else ["2014"]
+        cartas = (
+            supabase.table("compendio_regras")
+            .select("edicao,slug,nome,nome_original,categoria,classe,nivel_classe,mecanica")
+            .in_("edicao", edicoes)
+            .in_("classe", list(escolhas_por_classe))
+            .in_("categoria", ["subclasse", "habilidade_subclasse"])
+            .order("nivel_classe")
+            .order("slug")
+            .execute().data or []
+        )
+
+        for classe, escolha in escolhas_por_classe.items():
+            subclasse = next((
+                carta
+                for edicao_fonte in edicoes
+                for carta in cartas
+                if carta["edicao"] == edicao_fonte
+                and carta["classe"] == classe
+                and carta["categoria"] == "subclasse"
+                and escolha in {
+                    nome_base_habilidade(carta["slug"]),
+                    nome_base_habilidade(carta["nome"]),
+                    nome_base_habilidade(carta.get("nome_original")),
+                }
+            ), None)
+
+            if not subclasse:
+                continue
+
+            for carta in cartas:
+                nivel_carta = carta.get("nivel_classe")
+                if (
+                    carta["edicao"] != subclasse["edicao"]
+                    or carta["classe"] != classe
+                    or carta["categoria"] != "habilidade_subclasse"
+                    or (carta.get("mecanica") or {}).get("subclasse") != subclasse["slug"]
+                    or nivel_carta is None
+                    or not 1 <= nivel_carta <= niveis[classe]
+                ):
+                    continue
+
+                nomes_carta = {
+                    nome_base_habilidade(carta["nome"]),
+                    nome_base_habilidade(carta.get("nome_original")),
+                } - {""}
+
+                if carta["slug"] in slugs or nomes_carta & nomes:
+                    continue
+
+                existentes.append({
+                    "nome": carta.get("nome_original") or carta["nome"],
+                    "slug": carta["slug"],
+                    "origem": "classe",
+                    "classe": classe,
+                    "subclasse": subclasse["slug"],
+                })
+                slugs.add(carta["slug"])
+                nomes.update(nomes_carta)
+
     ficha["features"] = existentes
 
 @app.post("/create-character", dependencies=[Depends(usuario_atual)])
