@@ -427,6 +427,42 @@ def incluir_habilidades_base_do_compendio(ficha, features_anteriores=()):
             if not subclasse:
                 continue
 
+            futuras_da_subclasse = [
+                carta
+                for carta in cartas
+                if carta["edicao"] == subclasse["edicao"]
+                and carta["classe"] == classe
+                and carta["categoria"] == "habilidade_subclasse"
+                and (carta.get("mecanica") or {}).get("subclasse") == subclasse["slug"]
+                and carta.get("nivel_classe") is not None
+                and carta["nivel_classe"] > niveis[classe]
+            ]
+
+            slugs_adiantados = {carta["slug"] for carta in futuras_da_subclasse}
+            nomes_adiantados = (
+                set().union(*(nomes_da_regra(carta) for carta in futuras_da_subclasse))
+                - nomes_liberados
+            )
+
+            filtradas = []
+            for feature in existentes:
+                slug, nome = identificar(feature)
+                origem = feature.get("origem") if isinstance(feature, dict) else None
+                era_salva = (slug, nome) in anteriores or (None, nome) in anteriores
+
+                adiantada = slug in slugs_adiantados or (
+                    not slug and nome in nomes_adiantados
+                )
+
+                if not era_salva and origem in (None, "classe") and adiantada:
+                    continue
+
+                filtradas.append(feature)
+
+            existentes = filtradas
+            nomes = {nome for _, nome in map(identificar, existentes) if nome}
+            slugs = {slug for slug, _ in map(identificar, existentes) if slug}
+
             for carta in cartas:
                 nivel_carta = carta.get("nivel_classe")
                 if (
