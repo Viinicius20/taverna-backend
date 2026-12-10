@@ -3,10 +3,10 @@ import unicodedata
 import json
 from typing import Literal
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from ia import gerar_texto_com_gemini
 from auth import usuario_atual
-from core import supabase
+from core import limiter, supabase
 
 router = APIRouter(
     prefix="/compendio",
@@ -153,7 +153,8 @@ class PerguntaOraculo(BaseModel):
 
 
 @router.post("/oraculo")
-def perguntar_oraculo(req: PerguntaOraculo):
+@limiter.limit("6/minute")
+def perguntar_oraculo(request: Request, req: PerguntaOraculo):
     assunto = req.assunto.strip()
     pergunta = req.pergunta.strip()
 
