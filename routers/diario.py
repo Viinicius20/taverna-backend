@@ -69,8 +69,12 @@ def diario_do_personagem(character_id: str):
                 "occupation": d.get("occupation") or d.get("role"),
             })
 
-    sessoes = supabase.table("sessions").select("session_number, title") \
-        .eq("campaign_id", campanha_atual()).order("session_number", desc=True).execute().data or []
+    sessoes = ler_supabase(
+        supabase.table("sessions")
+        .select("session_number, title")
+        .eq("campaign_id", campanha_atual())
+        .order("session_number", desc=True)
+    ).data or []
     notas = supabase.table("diario_notas").select("session_number, texto") \
         .eq("character_id", character_id).execute().data or []
     descobertas = (
