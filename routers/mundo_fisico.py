@@ -32,20 +32,14 @@ class UpdateLocationRequest(BaseModel):
     boss: Optional[str] = None
     language: Optional[str] = None
     avg_level: Optional[str] = None
+    sound_scene: Optional[str] = None
+    sound_mood: Optional[str] = None
 
 
 class LocationRequest(BaseModel):
     campaign_id: str
     description: str
     system: str = "D&D 5e"
-
-
-class UpdateLocationRequest(BaseModel):
-    faction_id: Optional[str] = None
-    name: Optional[str] = None
-    pin_x: Optional[float] = None
-    pin_y: Optional[float] = None
-    regiao_id: Optional[str] = None
 
 
 class AjusteReputacao(BaseModel):
@@ -113,6 +107,9 @@ async def listar_faccoes(campaign_id: str):
 @router.patch("/factions/{faction_id}", dependencies=MESTRE)
 async def atualizar_faccao(faction_id: str, req: UpdateFactionRequest):
     updates = {k: v for k, v in req.dict().items() if v is not None}
+    for campo in ("faction_id", "sound_scene", "sound_mood"):
+        if updates.get(campo) == "":
+            updates[campo] = None
     supabase.table("factions").update(updates).eq("id", faction_id).execute()
     return {"success": True}
 
