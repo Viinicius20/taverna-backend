@@ -34,6 +34,9 @@ class UpdateLocationRequest(BaseModel):
     avg_level: Optional[str] = None
     sound_scene: Optional[str] = None
     sound_mood: Optional[str] = None
+    sound_explore: Optional[str] = None
+    sound_combat: Optional[str] = None
+    sound_mix: Optional[dict] = None
 
 
 class LocationRequest(BaseModel):
@@ -171,7 +174,7 @@ async def listar_locais(campaign_id: str):
     result = supabase.table("locations").select("*").eq("campaign_id", campaign_id).order("name").execute()
     return {"success": True, "data": result.data}
 
-CAMPOS_LIMPAVEIS = {"faction_id", "sound_scene", "sound_mood"}
+CAMPOS_LIMPAVEIS = {"faction_id", "sound_explore", "sound_combat", "sound_mix"}
 
 @router.patch("/locations/{location_id}", dependencies=MESTRE)
 async def atualizar_local(location_id: str, req: UpdateLocationRequest):
