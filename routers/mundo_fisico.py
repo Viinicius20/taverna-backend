@@ -171,12 +171,18 @@ async def listar_locais(campaign_id: str):
     result = supabase.table("locations").select("*").eq("campaign_id", campaign_id).order("name").execute()
     return {"success": True, "data": result.data}
 
+CAMPOS_LIMPAVEIS = {"faction_id", "sound_scene", "sound_mood"}
 
 @router.patch("/locations/{location_id}", dependencies=MESTRE)
 async def atualizar_local(location_id: str, req: UpdateLocationRequest):
-    updates = {k: v for k, v in req.dict().items() if v is not None}
+    enviados = req.dict(exclude_unset=True)
+    updates = {
+        k: (None if v == "" else v)
+        for k, v in enviados.items()
+        if v is not None or k in CAMPOS_LIMPAVEIS
+    }
     if not updates:
-        raise HTTPException(400, "Nada para atualizar: o modelo UpdateLocationRequest tem os campos pin_x, pin_y e regiao_id?")
+        raise HTTPException(400, "Nada para atualizar.")
     try:
         supabase.table("locations").update(updates).eq("id", location_id).execute()
     except Exception as e:
