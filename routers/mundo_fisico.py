@@ -32,6 +32,7 @@ class UpdateLocationRequest(BaseModel):
     boss: Optional[str] = None
     language: Optional[str] = None
     avg_level: Optional[str] = None
+    fixed_monsters: Optional[list] = None
 
 
 class LocationRequest(BaseModel):
