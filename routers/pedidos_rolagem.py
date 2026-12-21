@@ -6,8 +6,6 @@ from pydantic import BaseModel, Field
 from auth import exigir_mestre, usuario_atual
 from core import campanha_atual, limiter, supabase, ler_supabase
 from motor_dados import rolar
-import time
-import httpx
 
 router = APIRouter(prefix="/pedidos-rolagem", tags=["pedidos-rolagem"])
 
@@ -122,11 +120,11 @@ def com_retry(consulta, tentativas=3):
 
 @router.get("", dependencies=[Depends(exigir_mestre)])
 def listar_pedidos():
-    linhas = com_retry(lambda: (
+    linhas = ler_supabase(
         supabase.table("pedidos_rolagem").select(CAMPOS_PEDIDO)
         .eq("campaign_id", campanha_atual()).eq("fechado", False)
-        .order("criado_em", desc=True).execute()
-    )).data or []
+        .order("criado_em", desc=True)
+    ).data or []
     return {"data": linhas}
 
 

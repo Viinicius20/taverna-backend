@@ -1,0 +1,60 @@
+import re
+import unicodedata
+from core import supabase, ler_supabase
+
+CAMPOS_MAGIA = ("name", "level", "school", "description", "mechanics",
+                "range", "duration", "components")
+
+_CUE = re.compile(
+    r"(?:magias?|feiti[cç]os?|spells?|conjura(?:r)?|lan[cç]a(?:r)?)\s*(?:de|como|:|-)?\s*([^.\n;]+)",
+    re.IGNORECASE,
+)
+_SEPARADORES = re.compile(r",|;|\be\b|\band\b|\bou\b|\bor\b", re.IGNORECASE)
+_ARTIGOS = re.compile(r"^(?:a|o|as|os|de|da|do|the)\s+", re.IGNORECASE)
+
+
+def _norm(texto):
+    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]+", " ", t.lower())).strip()
+
+
+def _candidatos(descricao):
+    vistos, saida = set(), []
+    for trecho in _CUE.findall(descricao or ""):
+        partes = [trecho] + _SEPARADORES.split(trecho)
+        for parte in partes:
+            nome = _ARTIGOS.sub("", parte.strip())
+            if len(nome) < 3 or len(nome) > 60:
+                continue
+            chave = _norm(nome)
+            if chave and chave not in vistos:
+                vistos.add(chave)
+                saida.append(nome)
+    return saida[:8]
+
+
+def _procurar(nome):
+    limpo = re.sub(r"[%_]", "", nome).strip()
+    variantes = [limpo] + ([limpo[:-1]] if limpo.lower().endswith("s") else [])
+    for v in variantes:
+        res = ler_supabase(
+            supabase.table("spells").select("*").ilike("name", v).limit(1)
+        )
+        if res.data:
+            return res.data[0]
+    return None
+
+
+def magias_citadas_na_descricao(descricao):
+    achadas, nomes = [], set()
+    for candidato in _candidatos(descricao):
+        try:
+            linha = _procurar(candidato)
+        except Exception as e:
+            print(f"AVISO magias da descrição: {e}")
+            continue
+        if not linha or _norm(linha.get("name")) in nomes:
+            continue
+        nomes.add(_norm(linha.get("name")))
+        achadas.append({k: linha.get(k) for k in CAMPOS_MAGIA if linha.get(k) is not None})
+    return achadas

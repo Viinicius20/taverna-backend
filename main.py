@@ -35,7 +35,8 @@ from core import _campanha_ctx, CAMPANHA_PADRAO, UUID_RE
 from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
 from postgrest.exceptions import APIError
-
+from magias_descricao import magias_citadas_na_descricao, _norm
+from bruxo import aplicar_pacto
 
 VELOCIDADE_KM_DIA = 40
 CHANCE_EVENTO_POR_DIA = 0.35
@@ -582,6 +583,19 @@ async def create_character(
         else:
             ficha["classes"] = ficha.get("classes", [{"name": "Guerreiro", "level": 1}])
 
+        aplicar_pacto(ficha)
+
+        magias_novas = magias_citadas_na_descricao(req.description)
+        if magias_novas:
+            sc = ficha.get("spellcasting")
+            if not isinstance(sc, dict):
+                sc = ficha["spellcasting"] = {}
+            lista = sc.setdefault("spells", [])
+            ja_tem = {_norm(m.get("name")) for m in lista if isinstance(m, dict)}
+            for m in magias_novas:
+                if _norm(m["name"]) not in ja_tem:
+                    lista.append(m)
+
         # Calcular total_level
         total_level = sum(c.get("level", 1) for c in ficha.get("classes", []))
         ficha["total_level"] = total_level
@@ -664,7 +678,8 @@ async def create_character(
         return {
             "success": True,
             "data": ficha,
-            "saved_id": response.data[0]["id"] if response.data else None
+            "saved_id": response.data[0]["id"] if response.data else None,
+            "magias_adicionadas": [m["name"] for m in magias_novas]
         }
     except ServerError:
         raise HTTPException(
@@ -863,11 +878,14 @@ def level_up(request: Request, req: LevelUpRequest):
                 ficha_nova[campo] = ficha[campo]
 
         for campo in ("name", "moedas", "inventory", "ataques", "notas_privadas",
-                      "feats", "asi_historico", "_tesouro_revisao", "attributes", "atributos", "ruleset", "escolhas_level_up"):
+                      "feats", "asi_historico", "_tesouro_revisao", "attributes", "atributos",
+                      "ruleset", "escolhas_level_up", "spellcasting"):
             if campo in ficha:
                 ficha_nova[campo] = ficha[campo]
             else:
                 ficha_nova.pop(campo, None)
+
+        aplicar_pacto(ficha_nova)
 
         campos_preservar = [
         "background", "alignment", "background_story", "inventory", "xp", "classes", "name", "race",
