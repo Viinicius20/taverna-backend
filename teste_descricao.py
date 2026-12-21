@@ -1,6 +1,9 @@
-from magias_descricao import campos_explicitos
+from talentos_descricao import talentos_citados_na_descricao
 
-texto = """- Alinhamento: Neutro e Bom
-- Antecedente: Charlatão (Charlatan, 2024). “O Esquecido” é o nome narrativo do antecedente.
+texto = """
+Talentos: War Caster
+
+**TALENTOS**
+- Alerta
 """
-print(campos_explicitos(texto))
+print([t["nome"] for t in talentos_citados_na_descricao(texto, "2024")])

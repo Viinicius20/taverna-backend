@@ -18,6 +18,37 @@ _ROTULOS = {
     "race": r"ra[cç]a|esp[eé]cie|species|race",
 }
 
+_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(.*)$")
+_TITULO = re.compile(
+    r"^[\s#*_>]*(?:magias?|feiti[cç]os?|spells?|truques?|cantrips?)\b", re.IGNORECASE
+)
+
+
+def _candidatos_de_secao(descricao):
+    saida, dentro, viu_item = [], False, False
+    for linha in (descricao or "").splitlines():
+        texto = linha.strip()
+        eh_titulo = (
+            _TITULO.match(linha) and not _BULLET.match(linha)
+            and len(texto) <= 50 and not texto.endswith(".")
+        )
+        if eh_titulo:
+            dentro, viu_item = True, False
+            continue
+        if not dentro or not texto:
+            continue
+        m = _BULLET.match(linha)
+        if not m:
+            if viu_item:
+                dentro = False
+            continue
+        viu_item = True
+        bruto = m.group(1).strip().strip("*_ ")
+        nome = re.split(r"\s+[(\[—–-]\s*|:\s*|,\s*", bruto, maxsplit=1)[0]
+        nome = nome.strip(' *_."“”')
+        if 3 <= len(nome) <= 60:
+            saida.append(nome)
+    return saida
 
 def campos_explicitos(descricao):
     achados = {}
@@ -39,18 +70,19 @@ def _norm(texto):
 
 
 def _candidatos(descricao):
-    vistos, saida = set(), []
+    brutos = _candidatos_de_secao(descricao)
     for trecho in _CUE.findall(descricao or ""):
-        partes = [trecho] + _SEPARADORES.split(trecho)
-        for parte in partes:
-            nome = _ARTIGOS.sub("", parte.strip())
-            if len(nome) < 3 or len(nome) > 60:
-                continue
-            chave = _norm(nome)
-            if chave and chave not in vistos:
-                vistos.add(chave)
-                saida.append(nome)
-    return saida[:8]
+        brutos.extend([trecho] + _SEPARADORES.split(trecho))
+    vistos, saida = set(), []
+    for parte in brutos:
+        nome = _ARTIGOS.sub("", parte.strip())
+        if len(nome) < 3 or len(nome) > 60:
+            continue
+        chave = _norm(nome)
+        if chave and chave not in vistos:
+            vistos.add(chave)
+            saida.append(nome)
+    return saida[:12]
 
 
 def _procurar(nome):

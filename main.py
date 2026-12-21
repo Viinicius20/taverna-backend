@@ -38,6 +38,7 @@ from postgrest.exceptions import APIError
 from magias_descricao import magias_citadas_na_descricao, campos_explicitos, _norm
 from bruxo import aplicar_pacto, normalizar_ficha
 from antecedentes import ANTECEDENTES_2024, garantir_pericias
+from talentos_descricao import talentos_citados_na_descricao
 
 VELOCIDADE_KM_DIA = 40
 CHANCE_EVENTO_POR_DIA = 0.35
@@ -615,6 +616,28 @@ async def create_character(
             ficha["arquetipo"] = ficha["subclass"]
         ficha.pop("class", None)
 
+        novos_talentos = []
+        if req.system == "D&D 5e":
+            ignorar = set()
+            if req.ruleset == "2024":
+                info_antecedente = ANTECEDENTES_2024.get(
+                    compendio.normalizar_termo_srd(str(ficha.get("background") or ""))
+                )
+                if info_antecedente and info_antecedente.get("talento"):
+                    ignorar.add(info_antecedente["talento"])
+
+            novos_talentos = talentos_citados_na_descricao(req.description, req.ruleset, ignorar)
+            if novos_talentos:
+                atuais = ficha.get("feats")
+                atuais = atuais if isinstance(atuais, list) else []
+                ja_tem = {
+                    _norm(t.get("nome") if isinstance(t, dict) else t) for t in atuais
+                }
+                for t in novos_talentos:
+                    if _norm(t["nome"]) not in ja_tem:
+                        atuais.append(t)
+                ficha["feats"] = atuais
+
         if req.system == "D&D 5e":
             ficha["ruleset"] = req.ruleset
 
@@ -689,7 +712,8 @@ async def create_character(
             "success": True,
             "data": ficha,
             "saved_id": response.data[0]["id"] if response.data else None,
-            "magias_adicionadas": [m["name"] for m in magias_novas]
+            "magias_adicionadas": [m["name"] for m in magias_novas],
+            "talentos_adicionados": [t["nome"] for t in novos_talentos],
         }
     except ServerError:
         raise HTTPException(
