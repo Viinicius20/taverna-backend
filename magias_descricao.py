@@ -6,7 +6,7 @@ CAMPOS_MAGIA = ("name", "level", "school", "description", "mechanics",
                 "range", "duration", "components")
 
 _CUE = re.compile(
-    r"(?:magias?|feiti[cç]os?|spells?|conjura(?:r)?|lan[cç]a(?:r)?)\s*(?:de|como|:|-)?\s*([^.\n;]+)",
+    r"\b(?:magias?|feiti[cç]os?|spells?|conjura(?:r|s)?|lan[cç]a(?:r|s)?)\b\s*(?:de|como|:|-)?\s*([^.\n;]+)",
     re.IGNORECASE,
 )
 _SEPARADORES = re.compile(r",|;|\be\b|\band\b|\bou\b|\bor\b", re.IGNORECASE)
