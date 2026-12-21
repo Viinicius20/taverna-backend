@@ -10,6 +10,29 @@ INVOCACOES = {
     "2024": {1: 1, 2: 3, 5: 5, 7: 6, 9: 7, 12: 8, 15: 9, 18: 10},
 }
 
+CHAVES_ALTERNATIVAS = {
+    "name": ("nome", "Nome", "Name"),
+    "race": ("raca", "raça", "especie", "espécie", "Race"),
+    "background": ("antecedente", "Background"),
+    "alignment": ("alinhamento", "Alignment"),
+    "level": ("nivel", "nível", "Level"),
+}
+
+
+def normalizar_ficha(ficha):
+    for padrao, alternativas in CHAVES_ALTERNATIVAS.items():
+        if not ficha.get(padrao):
+            for alt in alternativas:
+                if ficha.get(alt):
+                    ficha[padrao] = ficha.pop(alt)
+                    break
+    for classe in ficha.get("classes") or []:
+        if isinstance(classe, dict) and not classe.get("name"):
+            for alt in ("nome", "class", "classe", "Name"):
+                if classe.get(alt):
+                    classe["name"] = classe.pop(alt)
+                    break
+    return ficha
 
 def _por_nivel(tabela, nivel):
     chaves = [k for k in tabela if k <= nivel]

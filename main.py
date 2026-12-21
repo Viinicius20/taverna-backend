@@ -36,7 +36,7 @@ from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
 from postgrest.exceptions import APIError
 from magias_descricao import magias_citadas_na_descricao, _norm
-from bruxo import aplicar_pacto
+from bruxo import aplicar_pacto, normalizar_ficha
 
 VELOCIDADE_KM_DIA = 40
 CHANCE_EVENTO_POR_DIA = 0.35
@@ -562,6 +562,12 @@ async def create_character(
       "features": ["feature1", "feature2"],
       "background_story": "História curta..."
     }}
+    LEMBRETE FINAL: não importa o tamanho da descrição, responda SOMENTE com o JSON
+    no formato acima, com os nomes de campo EXATAMENTE em inglês (name, race, background,
+    alignment, level, classes[].name, attributes, combat, spellcasting, skills, inventory,
+    features) e sem nenhum campo vazio nos básicos (name, race, background, alignment, level).
+    Se a descrição pedir para preencher spellcasting.spells, ignore: as magias são
+    adicionadas depois pelo sistema.
     """
     try:
         print(f"DEBUG 1: Enviando prompt para IA...")
@@ -569,6 +575,7 @@ async def create_character(
         raw = response.text.strip()
         raw = raw.replace("```json", "").replace("```", "").strip()
         ficha = json.loads(raw)
+        ficha = normalizar_ficha(ficha)
         print(f"DEBUG 2: IA respondeu: {ficha}")
 
 
@@ -599,6 +606,8 @@ async def create_character(
         # Calcular total_level
         total_level = sum(c.get("level", 1) for c in ficha.get("classes", []))
         ficha["total_level"] = total_level
+        if not ficha.get("level"):
+            ficha["level"] = total_level
         if not ficha.get("arquetipo") and ficha.get("subclass"):
             ficha["arquetipo"] = ficha["subclass"]
         ficha.pop("class", None)
