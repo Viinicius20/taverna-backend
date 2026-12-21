@@ -12,6 +12,26 @@ _CUE = re.compile(
 _SEPARADORES = re.compile(r",|;|\be\b|\band\b|\bou\b|\bor\b", re.IGNORECASE)
 _ARTIGOS = re.compile(r"^(?:a|o|as|os|de|da|do|the)\s+", re.IGNORECASE)
 
+_ROTULOS = {
+    "background": r"antecedente|background",
+    "alignment": r"alinhamento|alignment",
+    "race": r"ra[cç]a|esp[eé]cie|species|race",
+}
+
+
+def campos_explicitos(descricao):
+    achados = {}
+    for campo, rotulo in _ROTULOS.items():
+        m = re.search(
+            rf"^[\s\-\*•]*(?:{rotulo})\**\s*:\s*\**\s*(.+)$",
+            descricao or "", re.IGNORECASE | re.MULTILINE,
+        )
+        if not m:
+            continue
+        valor = re.split(r"\s*[\(\[]|\.\s", m.group(1).strip())[0].strip(' .*"“”')
+        if 2 <= len(valor) <= 60:
+            achados[campo] = valor
+    return achados
 
 def _norm(texto):
     t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode()

@@ -35,8 +35,9 @@ from core import _campanha_ctx, CAMPANHA_PADRAO, UUID_RE
 from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
 from postgrest.exceptions import APIError
-from magias_descricao import magias_citadas_na_descricao, _norm
+from magias_descricao import magias_citadas_na_descricao, campos_explicitos, _norm
 from bruxo import aplicar_pacto, normalizar_ficha
+from antecedentes import ANTECEDENTES_2024, garantir_pericias
 
 VELOCIDADE_KM_DIA = 40
 CHANCE_EVENTO_POR_DIA = 0.35
@@ -575,6 +576,8 @@ async def create_character(
         raw = response.text.strip()
         raw = raw.replace("```json", "").replace("```", "").strip()
         ficha = json.loads(raw)
+        for campo, valor in campos_explicitos(req.description).items():
+            ficha[campo] = valor
         ficha = normalizar_ficha(ficha)
         print(f"DEBUG 2: IA respondeu: {ficha}")
 
@@ -621,12 +624,10 @@ async def create_character(
                 chave_antecedente = compendio.normalizar_termo_srd(antecedente)
                 chave_especie = compendio.normalizar_termo_srd(especie)
 
-                talento_do_antecedente = {
-                    "soldado": "savage-attacker",
-                    "soldier": "savage-attacker",
-                    "criminoso": "alert",
-                    "criminal": "alert",
-                }.get(chave_antecedente)
+                info_antecedente = ANTECEDENTES_2024.get(chave_antecedente)
+                if info_antecedente:
+                    garantir_pericias(ficha, info_antecedente["pericias"])
+                talento_do_antecedente = (info_antecedente or {}).get("talento")
 
                 escolhas = [{
                     "id": "2024:origem:antecedente",
@@ -710,7 +711,6 @@ async def create_character(
             status_code=502,
             detail="Erro ao interpretar resposta da IA"
         )
-
 
     except Exception as e:
         print(f"ERRO GERAL: {str(e)}")
