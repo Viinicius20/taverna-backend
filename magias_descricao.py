@@ -145,6 +145,7 @@ def _buscar_varias(nomes):
             variantes.append(limpo[:-1])
     filtro = ",".join(f'name.ilike."{v}"' for v in dict.fromkeys(variantes))
     linhas = ler_supabase(supabase.table("spells").select("*").or_(filtro)).data or []
+    linhas.sort(key=lambda l: bool(l.get("is_homebrew")))
     por_nome = {}
     for linha in linhas:
         por_nome.setdefault(_norm(linha.get("name")), linha)
@@ -157,12 +158,13 @@ def _buscar_uma_a_uma(nomes):
         limpo = re.sub(r"[%_]", "", n).strip()
         for v in [limpo] + ([limpo[:-1]] if limpo.lower().endswith("s") else []):
             try:
-                res = ler_supabase(supabase.table("spells").select("*").ilike("name", v).limit(1))
+                res = ler_supabase(supabase.table("spells").select("*").ilike("name", v).limit(10))
             except Exception as e:
                 print(f"AVISO magias da descrição: {e}")
                 break
             if res.data:
-                por_nome.setdefault(_norm(res.data[0].get("name")), res.data[0])
+                linha = sorted(res.data, key=lambda l: bool(l.get("is_homebrew")))[0]
+                por_nome.setdefault(_norm(linha.get("name")), linha)
                 break
     return por_nome
 
