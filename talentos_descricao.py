@@ -12,9 +12,16 @@ _SEP = re.compile(r",|;|\be\b|\band\b", re.IGNORECASE)
 _VAZIOS = {"nenhum", "nenhuma", "none", "n a", "na", "nada"}
 
 
-def _nome_limpo(bruto):
-    nome = re.split(r"\s+[(\[—–-]\s*|:\s*", bruto.strip().strip("*_ "), maxsplit=1)[0]
-    return nome.strip(' *_."“”')
+def _partes(bruto):
+    bruto = bruto.strip().strip("*_ ")
+    pedacos = re.split(r"\s*[:—–]\s*|\s+-\s+", bruto)
+    pedacos += re.findall(r"\(([^)]*)\)", bruto)
+    limpos = []
+    for p in pedacos:
+        p = re.sub(r"\([^)]*\)", "", p).strip(' *_."“”')
+        if 3 <= len(p) <= 60:
+            limpos.append(p)
+    return limpos
 
 
 def _candidatos_talentos(descricao):
@@ -22,9 +29,7 @@ def _candidatos_talentos(descricao):
 
     for trecho in _INLINE.findall(descricao or ""):
         for parte in _SEP.split(trecho):
-            nome = _nome_limpo(parte)
-            if 3 <= len(nome) <= 60:
-                saida.append(nome)
+            saida.extend(_partes(parte))
 
     dentro, viu_item = False, False
     for linha in (descricao or "").splitlines():
@@ -45,9 +50,7 @@ def _candidatos_talentos(descricao):
                 dentro = False
             continue
         viu_item = True
-        nome = _nome_limpo(m.group(1))
-        if 3 <= len(nome) <= 60:
-            saida.append(nome)
+        saida.extend(_partes(m.group(1)))
 
     return [n for n in saida if _norm(n) not in _VAZIOS]
 
@@ -88,7 +91,19 @@ def talentos_citados_na_descricao(descricao, edicao, ignorar_slugs=()):
                 "descricao": linha.get("descricao") or "",
                 "edicao_fonte": str(edicao),
             })
-        elif chave not in vistos:
-            vistos.add(chave)
-            achados.append({"nome": nome, "descricao": "", "edicao_fonte": str(edicao)})
+            achados, vistos = [], set()
+            for nome in candidatos:
+                chave = _norm(nome)
+                linha = indice.get(chave) or indice.get(chave.rstrip("s"))
+                if not linha:
+                    continue
+                if linha["slug"] in ignorar_slugs or linha["slug"] in vistos:
+                    continue
+                vistos.add(linha["slug"])
+                achados.append({
+                    "slug": linha["slug"],
+                    "nome": linha.get("nome") or nome,
+                    "descricao": linha.get("descricao") or "",
+                    "edicao_fonte": str(edicao),
+                })
     return achados
