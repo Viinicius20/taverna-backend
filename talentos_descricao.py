@@ -107,24 +107,24 @@ def talentos_citados_na_descricao(descricao, edicao, ignorar_slugs=()):
                     "edicao_fonte": str(edicao),
                 })
 
-    def talento_do_compendio(slug, edicao="2024"):
-        try:
-            linhas = ler_supabase(
-                supabase.table("compendio_regras")
-                .select("slug,nome,descricao")
-                .eq("edicao", str(edicao)).eq("categoria", "talento").eq("slug", slug)
-                .limit(1)
-            ).data or []
-        except Exception as e:
-            print(f"AVISO talento do antecedente: {e}")
-            return None
-        if not linhas:
-            return None
-        linha = linhas[0]
-        return {
-            "slug": linha["slug"],
-            "nome": linha["nome"],
-            "descricao": linha.get("descricao") or "",
-            "edicao_fonte": str(edicao),
-        }
+def talento_do_compendio(slug, edicao="2024"):
+    try:
+        linhas = ler_supabase(
+            supabase.table("compendio_regras")
+            .select("slug,nome,descricao")
+            .eq("edicao", str(edicao)).eq("categoria", "talento").eq("slug", slug)
+            .limit(1)
+        ).data or []
+    except Exception as e:
+        print(f"AVISO talento do antecedente: {e}")
+        return None
+    if not linhas:
+        return None
+    linha = linhas[0]
+    return {
+        "slug": linha["slug"],
+        "nome": linha["nome"],
+        "descricao": linha.get("descricao") or "",
+        "edicao_fonte": str(edicao),
+    }
     return achados
