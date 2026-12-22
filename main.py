@@ -38,7 +38,7 @@ from postgrest.exceptions import APIError
 from magias_descricao import magias_citadas_na_descricao, campos_explicitos, _norm
 from bruxo import aplicar_pacto, normalizar_ficha
 from antecedentes import ANTECEDENTES_2024, garantir_pericias
-from talentos_descricao import talentos_citados_na_descricao
+from talentos_descricao import talentos_citados_na_descricao, talento_do_compendio
 
 VELOCIDADE_KM_DIA = 40
 CHANCE_EVENTO_POR_DIA = 0.35
@@ -667,6 +667,26 @@ async def create_character(
                         "categoria": "origem",
                         "resolvida": False,
                     })
+
+                if talento_do_antecedente:
+                    talento = talento_do_compendio(talento_do_antecedente, "2024")
+                    if talento:
+                        feats = ficha.get("feats")
+                        feats = feats if isinstance(feats, list) else []
+                        chave = talento["nome"].strip().lower()
+                        ja_tem = {
+                            str(t.get("nome") if isinstance(t, dict) else t).strip().lower()
+                            for t in feats
+                        }
+                        if chave not in ja_tem:
+                            feats.append(talento)
+                        ficha["feats"] = feats
+                        escolhas[0].update({
+                            "resolvida": True,
+                            "tipo": "talento",
+                            "talento": talento["nome"],
+                            "chave_talento": chave,
+                        })
 
                 ficha["escolhas_level_up"] = escolhas
 
