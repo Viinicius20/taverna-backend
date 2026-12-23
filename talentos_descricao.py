@@ -81,31 +81,18 @@ def talentos_citados_na_descricao(descricao, edicao, ignorar_slugs=()):
     for nome in candidatos:
         chave = _norm(nome)
         linha = indice.get(chave) or indice.get(chave.rstrip("s"))
-        if linha:
-            if linha["slug"] in ignorar_slugs or linha["slug"] in vistos:
-                continue
-            vistos.add(linha["slug"])
-            achados.append({
-                "slug": linha["slug"],
-                "nome": linha.get("nome") or nome,
-                "descricao": linha.get("descricao") or "",
-                "edicao_fonte": str(edicao),
-            })
-            achados, vistos = [], set()
-            for nome in candidatos:
-                chave = _norm(nome)
-                linha = indice.get(chave) or indice.get(chave.rstrip("s"))
-                if not linha:
-                    continue
-                if linha["slug"] in ignorar_slugs or linha["slug"] in vistos:
-                    continue
-                vistos.add(linha["slug"])
-                achados.append({
-                    "slug": linha["slug"],
-                    "nome": linha.get("nome") or nome,
-                    "descricao": linha.get("descricao") or "",
-                    "edicao_fonte": str(edicao),
-                })
+        if not linha:
+            continue
+        if linha["slug"] in ignorar_slugs or linha["slug"] in vistos:
+            continue
+        vistos.add(linha["slug"])
+        achados.append({
+            "slug": linha["slug"],
+            "nome": linha.get("nome") or nome,
+            "descricao": linha.get("descricao") or "",
+            "edicao_fonte": str(edicao),
+        })
+    return achados
 
 def talento_do_compendio(slug, edicao="2024"):
     try:

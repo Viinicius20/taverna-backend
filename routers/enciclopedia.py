@@ -703,8 +703,12 @@ async def filhos_da_cadeia(campaign_id: str, tipo: str, entidade_id: str):
     filhos = []
 
     if tipo == "regiao":
-        locais = (supabase.table("locations").select("id, name, type")
-                  .eq("campaign_id", campaign_id).eq("regiao_id", entidade_id).execute().data or [])
+        locais = ler_supabase(
+            supabase.table("locations").select("monsters")
+            .eq("id", local_id).eq("campaign_id", campanha)
+            .limit(1)
+        ).data or []
+        texto_local = normalizar_ameaca(locais[0].get("monsters")) if locais else ""
         for l in locais:
             if ("local", str(l["id"])) not in reveladas:
                 filhos.append({"tipo": "local", "entidade_id": str(l["id"]),

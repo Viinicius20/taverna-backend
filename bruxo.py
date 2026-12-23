@@ -1,3 +1,20 @@
+import re
+
+from magias_descricao import _norm, _BULLET, _NEGRITO, _quebrar_bullet
+
+_TITULO_INV = re.compile(
+    r"^[\s#*_>]*(?:invoca[cç][õo]es|eldritch invocations?)\b", re.IGNORECASE
+)
+_PACTOS = {
+    "pact of the blade": "Pacto da Lâmina",
+    "pact of the chain": "Pacto da Corrente",
+    "pact of the tome": "Pacto do Tomo",
+}
+_PREFIXOS_SOLTOS = ("talent:", "talento:", "feat:")
+_PREFIXOS_INVOCACAO = ("eldritch invocations:", "invocações místicas:", "invocacoes misticas:")
+
+
+
 PACTO_5E = {  # nível de bruxo: (espaços, círculo)
     1: (1, 1), 2: (2, 1), 3: (2, 2), 4: (2, 2), 5: (2, 3), 6: (2, 3),
     7: (2, 4), 8: (2, 4), 9: (2, 5), 10: (2, 5), 11: (3, 5), 12: (3, 5),
@@ -77,3 +94,59 @@ def aplicar_pacto(ficha):
         "circulo": prog["circulo"],
         "usados": min(int(atual.get("usados") or 0), prog["espacos"]),
     }
+
+def nivel_de_bruxo(ficha):
+    return sum(
+        int(c.get("level") or 0)
+        for c in (ficha.get("classes") or [])
+        if isinstance(c, dict)
+        and str(c.get("name") or "").strip().casefold() in {"bruxo", "warlock"}
+    )
+
+
+def invocacoes_da_descricao(descricao):
+    saida, dentro = [], False
+    for linha in (descricao or "").splitlines():
+        texto = linha.strip()
+        if not texto:
+            continue
+        m = _BULLET.match(linha)
+        if not m:
+            if _TITULO_INV.match(linha) and len(texto) <= 60:
+                dentro = True
+                continue
+            if dentro and (saida or _NEGRITO.match(linha)):
+                break
+            continue
+        if not dentro:
+            continue
+        nome, _ = _quebrar_bullet(m.group(1))
+        nome = _PACTOS.get(_norm(nome), nome)
+        if 3 <= len(nome) <= 60 and nome not in saida:
+            saida.append(nome)
+    return saida
+
+
+def aplicar_invocacoes(ficha, descricao):
+    if nivel_de_bruxo(ficha) <= 0:
+        return False
+    nomes = invocacoes_da_descricao(descricao)
+    if not nomes:
+        return False
+    sc = ficha.get("spellcasting")
+    if not isinstance(sc, dict):
+        sc = ficha["spellcasting"] = {}
+    bruxo = sc.get("bruxo")
+    if not isinstance(bruxo, dict):
+        bruxo = sc["bruxo"] = {}
+    atuais = list(bruxo.get("invocacoes") or [])
+    bruxo["invocacoes"] = atuais + [n for n in nomes if n not in atuais]
+    return True
+
+
+def limpar_features_soltas(ficha, invocacoes=False):
+    prefixos = _PREFIXOS_SOLTOS + (_PREFIXOS_INVOCACAO if invocacoes else ())
+    ficha["features"] = [
+        f for f in (ficha.get("features") or [])
+        if not (isinstance(f, str) and f.strip().lower().startswith(prefixos))
+    ]

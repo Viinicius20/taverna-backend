@@ -36,7 +36,7 @@ from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
 from postgrest.exceptions import APIError
 from magias_descricao import magias_citadas_na_descricao, campos_explicitos, _norm
-from bruxo import aplicar_pacto, normalizar_ficha
+from bruxo import aplicar_pacto, aplicar_invocacoes, limpar_features_soltas
 from antecedentes import ANTECEDENTES_2024, garantir_pericias
 from talentos_descricao import talentos_citados_na_descricao, talento_do_compendio
 
@@ -612,6 +612,8 @@ async def create_character(
             ficha["classes"] = ficha.get("classes", [{"name": "Guerreiro", "level": 1}])
 
         aplicar_pacto(ficha)
+        capturou = aplicar_invocacoes(ficha, req.description)
+        limpar_features_soltas(ficha, invocacoes=capturou)
 
         magias_novas = magias_citadas_na_descricao(req.description)
         if magias_novas:
@@ -773,7 +775,10 @@ async def create_character(
             detail="Erro ao interpretar resposta da IA"
         )
 
+
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         print(f"ERRO GERAL: {str(e)}")
         raise HTTPException(500, "Erro ao criar personagem")
 
