@@ -355,7 +355,24 @@ def incluir_habilidades_base_do_compendio(ficha, features_anteriores=()):
     aliases = {
         "fighter-second-wind": {"segundo solego", "retomar o folego"},
         "bard-jack-of-all-trades": {"pau para toda obra"},
+        "warlock-pact-magic": {
+            "magia de pacto", "pact magic", "espacos de magia de pacto",
+            "espacos de pacto",
+        },
+        "warlock-eldritch-invocations": {
+            "invocacoes misticas", "eldritch invocations", "invocacoes arcanas",
+        },
+        "pact-boon": {"dadiva do pacto", "pact boon"},
     }
+
+    substituiveis = set().union(*(aliases.get(r["slug"], set()) for r in liberadas))
+    if substituiveis:
+        existentes = [
+            f for f in existentes
+            if not (identificar(f)[0] is None and identificar(f)[1] in substituiveis)
+        ]
+        nomes = {n for _, n in map(identificar, existentes) if n}
+        slugs = {s for s, _ in map(identificar, existentes) if s}
 
     for regra in regras:
         if regra["nivel_classe"] > niveis[regra["classe"]]:

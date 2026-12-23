@@ -17,3 +17,4 @@ __pycache__/
 *.pyc
 
 *.bak
+srd_magias.json
