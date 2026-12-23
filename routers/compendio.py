@@ -146,6 +146,31 @@ def consultar_srd(
         "fonte": FONTES[edicao],
     }
 
+@router.get("/magias")
+def consultar_magias(
+    classe: str = Query(min_length=3, max_length=40),
+    q: str = Query(default="", max_length=80),
+    nivel: int | None = Query(default=None, ge=0, le=9),
+    limite: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    consulta = supabase.table("spells").select(
+        "id,name,level,school,class_name,description,mechanics,"
+        "range,duration,components,is_homebrew"
+    ).ilike("class_name", classe.strip())
+
+    if q.strip():
+        consulta = consulta.ilike("name", f"%{q.strip()}%")
+    if nivel is not None:
+        consulta = consulta.eq("level", nivel)
+
+    linhas = (
+        consulta.order("level").order("name").order("id")
+        .range(offset, offset + limite - 1)
+        .execute().data or []
+    )
+    return {"data": linhas}
+
 class PerguntaOraculo(BaseModel):
     edicao: Literal["2014", "2024"]
     assunto: str = Field(min_length=2, max_length=80)
