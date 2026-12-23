@@ -13,8 +13,6 @@ _PACTOS = {
 _PREFIXOS_SOLTOS = ("talent:", "talento:", "feat:")
 _PREFIXOS_INVOCACAO = ("eldritch invocations:", "invocações místicas:", "invocacoes misticas:")
 
-
-
 PACTO_5E = {  # nível de bruxo: (espaços, círculo)
     1: (1, 1), 2: (2, 1), 3: (2, 2), 4: (2, 2), 5: (2, 3), 6: (2, 3),
     7: (2, 4), 8: (2, 4), 9: (2, 5), 10: (2, 5), 11: (3, 5), 12: (3, 5),

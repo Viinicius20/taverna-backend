@@ -36,7 +36,7 @@ from imagens import TIPOS, LIMITE_BYTES, assinatura_ok
 from boatos_reputacao import pressoes_de_reputacao, fama_dos_personagens
 from postgrest.exceptions import APIError
 from magias_descricao import magias_citadas_na_descricao, campos_explicitos, _norm
-from bruxo import aplicar_pacto, aplicar_invocacoes, limpar_features_soltas
+from bruxo import aplicar_pacto, aplicar_invocacoes, limpar_features_soltas, normalizar_ficha
 from antecedentes import ANTECEDENTES_2024, garantir_pericias
 from talentos_descricao import talentos_citados_na_descricao, talento_do_compendio
 
@@ -596,7 +596,6 @@ async def create_character(
         ficha = json.loads(raw)
         for campo, valor in campos_explicitos(req.description).items():
             ficha[campo] = valor
-        ficha = normalizar_ficha(ficha)
         print(f"DEBUG 2: IA respondeu: {ficha}")
 
 
