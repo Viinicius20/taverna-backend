@@ -191,6 +191,7 @@ class CreateCharacterRequest(BaseModel):
     user_id: str = ""
     campaign_id: str = ""
     ruleset: Literal["2014", "2024"] = "2014"
+    salvar: bool = True
 
 class UpdateCharacterRequest(BaseModel):
     data: dict
@@ -232,6 +233,11 @@ class EncerrarSessaoRequest(BaseModel):
     campaign_id: str
     title: str = ""
 
+class SaveCharacterRequest(BaseModel):
+    name: str = ""
+    data: dict
+    system: str = "D&D 5e"
+
 # ===================== ENDPOINTS =====================
 
 CLASSES_COMPENDIO = {
@@ -251,6 +257,26 @@ CLASSES_COMPENDIO = {
     "mago": "wizard",
 }
 
+@app.post("/characters/from-draft", dependencies=[Depends(usuario_atual)])
+@limiter.limit("20/minute")
+async def salvar_rascunho(
+    request: Request,
+    req: SaveCharacterRequest,
+    user: dict = Depends(usuario_atual),
+):
+    if len(json.dumps(req.data, ensure_ascii=False)) > 500_000:
+        raise HTTPException(413, "Ficha grande demais.")
+    resultado = supabase.table("characters").insert({
+        "name": req.name or req.data.get("name") or "Sem nome",
+        "system": req.system,
+        "data": req.data,
+        "user_id": user["sub"],
+        "campaign_id": campanha_atual(),
+    }).execute()
+    return {
+        "success": True,
+        "saved_id": resultado.data[0]["id"] if resultado.data else None,
+    }
 
 def nome_base_habilidade(valor):
     texto = str(valor or "").replace("**", "").lstrip("- \t")
@@ -517,7 +543,7 @@ def incluir_habilidades_base_do_compendio(ficha, features_anteriores=()):
 
 @app.post("/create-character", dependencies=[Depends(usuario_atual)])
 @limiter.limit("10/minute")
-async def create_character(
+async def   create_character(
     request: Request,
     req: CreateCharacterRequest,
     user: dict = Depends(usuario_atual),
@@ -746,13 +772,19 @@ async def create_character(
 
         response = supabase.table("characters").insert(insert_data).execute()
 
+        saved_id = None
+        if req.salvar:
+            resultado = supabase.table("characters").insert(insert_data).execute()
+            saved_id = resultado.data[0]["id"] if resultado.data else None
+
         return {
             "success": True,
             "data": ficha,
-            "saved_id": response.data[0]["id"] if response.data else None,
+            "saved_id": saved_id,
             "magias_adicionadas": [m["name"] for m in magias_novas],
             "talentos_adicionados": [t["nome"] for t in novos_talentos],
         }
+
     except ServerError:
         raise HTTPException(
             status_code=503,
