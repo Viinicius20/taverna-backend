@@ -770,8 +770,6 @@ async def   create_character(
             "campaign_id": campanha_atual(),
         }
 
-        response = supabase.table("characters").insert(insert_data).execute()
-
         saved_id = None
         if req.salvar:
             resultado = supabase.table("characters").insert(insert_data).execute()
