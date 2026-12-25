@@ -658,6 +658,9 @@ async def   create_character(
             ficha["level"] = total_level
         if not ficha.get("arquetipo") and ficha.get("subclass"):
             ficha["arquetipo"] = ficha["subclass"]
+
+        if ficha.get("arquetipo"):
+            ficha["arquetipo"] = re.sub(r"\s*\([^)]*\)\s*$", "", str(ficha["arquetipo"])).strip()
         ficha.pop("class", None)
 
         novos_talentos = []
@@ -1502,7 +1505,8 @@ async def get_skill_description(skill_name: str, system: str = "D&D 5e", charact
 
 @app.get("/spells", dependencies=[Depends(usuario_atual)])
 async def get_spells(class_name: str = "Wizard"):
-    result = supabase.table('spells').select('*').eq('class_name', class_name).execute()
+    nomes = ["Monk", "Monge"] if class_name in ("Monk", "Monge") else [class_name]
+    result = supabase.table('spells').select('*').in_('class_name', nomes).execute()
     return {"success": True, "data": result.data}
 
 
